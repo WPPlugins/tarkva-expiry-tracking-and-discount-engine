@@ -1,0 +1,24 @@
+Tarkva - Expiry Tracking and Discount Engine
+Copyright (C) Tarkva (tarkva.com), operated by Tarkva OÜ
+
+This program is free software: you can redistribute it and/or modify it under the terms of the
+GNU General Public License as published by the Free Software Foundation, either version 2 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
+even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License for more details.
+
+The full text of the GNU General Public License, version 2, is available at:
+https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+
+A copy is also always distributed with WordPress itself (wp-includes or the WordPress root, in a
+file typically named license.txt), since WordPress plugins share the same license by requirement.
+
+In plain terms: you are free to use this plugin for any purpose, including commercially; to study
+and modify its source code; and to redistribute it, modified or unmodified, provided any
+redistribution remains under this same license. There is no warranty of any kind.
+
+This license applies ONLY to this free plugin. The separately-sold "Expiry Tracking and Discount
+Engine PRO" add-on is a different, proprietary product with its own license terms — see the
+LICENSE.txt file inside that plugin's own folder, not this one.
