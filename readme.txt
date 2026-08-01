@@ -4,17 +4,19 @@ Tags: woocommerce, expiry date, discounts, clearance, inventory
 Requires at least: 6.5
 Tested up to: 7.0
 Requires PHP: 8.0
-Stable tag: 1.8.4
+Stable tag: 1.8.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Track batch expiry dates and automatically apply smart clearance discounts as products near their best-before or use-by date.
+Track batch expiry dates in WooCommerce and automatically discount products as they approach their best-before or use-by date.
 
 == Description ==
 
 Perishable and dated stock — food, supplements, cosmetics, anything with a best-before or use-by date — needs a different kind of pricing than the rest of your catalogue. Left alone, it either sits at full price until it's unsellable, or someone has to remember to mark it down manually, product by product, week after week.
 
 **Expiry Tracking and Discount Engine** tracks expiry dates natively per product (or per variation), and automatically prices clearance discounts as each batch approaches its date — no spreadsheets, no manual sale-price editing, no forgotten stock.
+
+**This is a WooCommerce extension.** WooCommerce must be installed and active; the plugin adds to your existing products rather than replacing any part of your store.
 
 = What it does (free) =
 
@@ -56,10 +58,11 @@ This plugin does not send any data anywhere by default. See "External services" 
 
 == Installation ==
 
-1. Upload the plugin files to `/wp-content/plugins/tarkva-expiry-tracking-and-discount-engine`, or install directly through the WordPress plugins screen.
-2. Activate the plugin through the 'Plugins' screen in WordPress.
-3. Go to **Products → Expiry & Discounts** to configure discount tiers and notices.
-4. On any product you want to track, open the **Inventory** tab and set its expiry type and batch dates.
+1. Make sure **WooCommerce** is installed and active — this plugin extends it and will not activate without it.
+2. Upload the plugin files to `/wp-content/plugins/tarkva-expiry-tracking-and-discount-engine`, or install directly through the WordPress plugins screen.
+3. Activate the plugin through the 'Plugins' screen in WordPress.
+4. Go to **Products → Expiry & Discounts** to configure discount tiers and notices.
+5. On any product you want to track, open the **Inventory** tab and set its expiry type and batch dates.
 
 == External services ==
 
@@ -68,6 +71,10 @@ This plugin connects to tarkva.com, the developer's own licensing server, to val
 The Engine tab's cache-clearing settings (a Pro-only feature) include a link to Cloudflare's own public documentation on creating an API token, for reference if you also install the separate Pro add-on. This free plugin never contacts Cloudflare itself, sends it no data, and does not require an account with it — the link is informational only, and the associated settings fields are read solely by that separate add-on's own code, never by this plugin.
 
 == Frequently Asked Questions ==
+
+= Do I need WooCommerce? =
+
+Yes. This is a WooCommerce extension, not a standalone plugin — it reads your WooCommerce products, prices and orders, and WordPress will not let it activate unless WooCommerce is active. It works with any reasonably current WooCommerce version; there is nothing to configure on the WooCommerce side.
 
 = Does this work with variable products? =
 
@@ -103,6 +110,15 @@ Not at this time — this plugin is purpose-built for expiry-driven clearance. F
    date, at a glance: days remaining, sell-through ratio, and the live discounted price.
 
 == Changelog ==
+
+= 1.8.5 =
+
+**Changed**
+
+* The listing now states plainly that this is a WooCommerce extension. WooCommerce was previously
+  only implied — named in the plugin's tags and enforced technically, but never actually said in
+  the description, the installation steps or the FAQ, so it was possible to install this expecting
+  it to work on WordPress alone. Nothing about how the plugin behaves has changed.
 
 = 1.8.4 =
 
@@ -327,6 +343,10 @@ that this one is unusually risky. This applies only to this free plugin — the 
 covered by this section; see its own LICENSE.txt for the terms that apply to it.
 
 == Upgrade Notice ==
+
+= 1.8.5 =
+Documentation only — the listing now states the WooCommerce requirement explicitly. No functional
+change.
 
 = 1.8.4 =
 Widens the expiry date picker in both directions, so historical dates can be entered as freely as

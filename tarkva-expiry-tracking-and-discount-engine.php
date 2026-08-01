@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Tarkva - Expiry Tracking and Discount Engine
  * Description: Track batch/expiry dates natively and apply automatic clearance pricing as products approach their best-before or use-by date. Admin UI, front-end notices, and product-feed support.
- * Version: 1.8.4
+ * Version: 1.8.5
  * Author: Tarkva
  * Author URI: https://tarkva.com
  * Text Domain: tarkva-expiry-tracking-and-discount-engine
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 // Authoritative version string the Pro add-on checks against (see WCDEA_REQUIRES_WCDE_VERSION in
 // tarkva-expiry-tracking-and-discount-engine-pro.php). Keep this in sync with the Version: header above —
 // they're two separate strings WordPress has no way to keep matched for you.
-define( 'WCDE_VERSION', '1.8.4' );
+define( 'WCDE_VERSION', '1.8.5' );
 
 /**
  * Allowed HTML for a translated string that legitimately carries its own markup (an admin notice, a
