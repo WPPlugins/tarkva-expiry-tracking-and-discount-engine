@@ -573,6 +573,9 @@ class WCDE_Admin_UI {
 		echo '<hr style="margin:24px 0"><h3>' . esc_html__( 'Support', 'tarkva-expiry-tracking-and-discount-engine' ) . '</h3>';
 		echo '<p style="max-width:640px">' . esc_html__( 'Questions, bug reports, or anything else -- reach us directly:', 'tarkva-expiry-tracking-and-discount-engine' ) . '</p>';
 		printf( '<p><a class="button" href="%s" target="_blank" rel="noopener">%s</a></p>', esc_url( 'https://tarkva.com/contact/' ), esc_html__( 'Contact form', 'tarkva-expiry-tracking-and-discount-engine' ) );
+
+		echo '<hr style="margin:24px 0"><h3>' . esc_html__( 'Reviews', 'tarkva-expiry-tracking-and-discount-engine' ) . '</h3>';
+		WCDE_Review_Request::inline_prompt();
 	}
 
 	/* ---- Actions ---- */

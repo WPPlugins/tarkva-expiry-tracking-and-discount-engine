@@ -111,6 +111,8 @@ if ( 'clean' === $wcde_mode ) {
 		'wcde_batch_db_version',
 		'wcde_rollup_db_version',
 		'wcde_waste_tracking_since',
+		'wcde_review_prompt',
+		'wcde_review_since',
 		'wcde_email_summary_enabled',
 		'wcde_email_summary_frequency',
 		'wcde_email_summary_weekday',

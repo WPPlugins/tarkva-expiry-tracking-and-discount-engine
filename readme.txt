@@ -4,7 +4,7 @@ Tags: woocommerce, expiry date, discounts, clearance, inventory
 Requires at least: 6.5
 Tested up to: 7.0
 Requires PHP: 8.0
-Stable tag: 1.8.1
+Stable tag: 1.8.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -21,7 +21,7 @@ Perishable and dated stock — food, supplements, cosmetics, anything with a bes
 * **Native batch tracking** — record one or more expiry dates and quantities per product, right on the product edit screen. Works with simple and variable products.
 * **Best-before and use-by aware** — the two date types behave differently (best-before stays sellable a little past its date; use-by is pulled before it), each with its own configurable grace window.
 * **Automatic clearance pricing** — a configurable table of discount tiers ("7 days left → 65% off", "30 days left → 20% off", and so on) prices each product automatically as its date approaches.
-* **Always current** — prices recalculate instantly whenever stock changes, plus a scheduled daily sweep so nothing is ever missed.
+* **Runs on its own schedule** — an automatic sweep recalculates every tracked product's price for you; pick twice daily, daily, weekly, semi-monthly or monthly to match how fast your stock moves.
 * **Customers never buy expired stock** — expired-but-retained stock stays visible to you for reference, but is automatically hidden from customers and excluded from product feeds (Google Shopping, Facebook, etc.) once it's no longer sellable.
 * **A clear expiry notice on the product page** — a configurable message shown to shoppers, with labels, colors, and placement you control so it fits your store's voice and design.
 * **Your choice on manual sale prices** — protect a price you've set by hand entirely, let the engine always manage it, or only override it when the engine's own discount is deeper: you decide which.
@@ -103,6 +103,21 @@ Not at this time — this plugin is purpose-built for expiry-driven clearance. F
    date, at a glance: days remaining, sell-through ratio, and the live discounted price.
 
 == Changelog ==
+
+= 1.8.2 =
+
+**Fixed**
+
+* Corrected the feature list: instant price recompute is part of the Pro add-on, not the free
+  plugin. The free plugin recalculates on its configurable schedule (twice daily through monthly).
+  The description previously implied both, and listed the feature under free and Pro at once.
+
+**New**
+
+* An occasional, dismissible prompt asking for a WordPress.org review. It only appears after the
+  plugin has been in use for two weeks and only if you actually have expiry-tracked products, can
+  be postponed or turned off permanently, and never blocks anything. There is also a quiet link
+  under License → Reviews if you would rather leave one on your own terms.
 
 = 1.8.1 =
 
@@ -291,6 +306,10 @@ that this one is unusually risky. This applies only to this free plugin — the 
 covered by this section; see its own LICENSE.txt for the terms that apply to it.
 
 == Upgrade Notice ==
+
+= 1.8.2 =
+Corrects the feature list — instant recompute is a Pro feature; the free plugin runs on a schedule.
+No functional change to pricing or reporting.
 
 = 1.8.1 =
 Code-hardening release: output escaping and database query preparation throughout. No settings,
