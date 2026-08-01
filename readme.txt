@@ -4,7 +4,7 @@ Tags: woocommerce, expiry date, discounts, clearance, inventory
 Requires at least: 6.5
 Tested up to: 7.0
 Requires PHP: 8.0
-Stable tag: 1.8.3
+Stable tag: 1.8.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -103,6 +103,16 @@ Not at this time — this plugin is purpose-built for expiry-driven clearance. F
    date, at a glance: days remaining, sell-through ratio, and the live discounted price.
 
 == Changelog ==
+
+= 1.8.4 =
+
+**Fixed**
+
+* Widened the expiry date picker further, in both directions. 1.8.3 raised the ceiling but kept a
+  narrow floor, so entering or correcting an older date was still restricted. The picker now spans
+  thirty years back to fifty years ahead, and the span remains filterable
+  (`wcde_datepicker_year_range`). CSV import was never affected by any of this — it accepts any
+  valid date directly.
 
 = 1.8.3 =
 
@@ -317,6 +327,10 @@ that this one is unusually risky. This applies only to this free plugin — the 
 covered by this section; see its own LICENSE.txt for the terms that apply to it.
 
 == Upgrade Notice ==
+
+= 1.8.4 =
+Widens the expiry date picker in both directions, so historical dates can be entered as freely as
+far-future ones. Existing batch data is unaffected.
 
 = 1.8.3 =
 Fixes expiry dates beyond six years ahead being rejected by the date picker. Recommended if you

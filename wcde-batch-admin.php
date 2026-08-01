@@ -238,13 +238,17 @@ class WCDE_Batch_Admin {
 		/**
 		 * Year span offered by the batch datepicker, relative to the current year.
 		 *
-		 * This is not merely cosmetic: jQuery UI clamps a hand-typed year back into this range, so
-		 * too narrow a span silently rewrites a date the merchant deliberately entered. Wide enough
-		 * here for genuinely long-dated goods (tinned food, spirits, supplements). Nothing in PHP or
-		 * the database constrains the date -- normalize_date() takes any four-digit year and the
-		 * column is a MySQL DATE -- so this filter is the only ceiling that exists.
+		 * Deliberately very wide. jQuery UI clamps a hand-typed year back into this range, so a
+		 * narrow span does not merely shorten a dropdown -- it silently rewrites a date the merchant
+		 * typed on purpose. Nothing else anywhere constrains an expiry date: normalize_date() accepts
+		 * any four-digit year and the column is a MySQL DATE, so this is the only ceiling that
+		 * exists, and it should never be the reason a real date cannot be entered.
+		 *
+		 * A range is unavoidable rather than chosen -- changeYear renders a <select>, which has to be
+		 * finite. Backwards covers importing or correcting historical records; forwards covers
+		 * genuinely long-dated goods. Widen further with this filter if either is ever not enough.
 		 */
-		$year_range = (string) apply_filters( 'wcde_datepicker_year_range', '-2:+30' );
+		$year_range = (string) apply_filters( 'wcde_datepicker_year_range', '-30:+50' );
 		// Output buffering, not a string literal -- raw template output is never scanned for PHP
 		// variables, so this script's pervasive jQuery '$' shorthand ($btn, $el, $tb, ...) passes
 		// through untouched, while the i18n values below can still be echoed inline through
