@@ -235,6 +235,16 @@ class WCDE_Batch_Admin {
 		if ( ! $screen || ! in_array( $screen->id, array( 'product', 'edit-product' ), true ) || ! self::should_show() ) { return; }
 		$i18n_remove = __( 'Remove', 'tarkva-expiry-tracking-and-discount-engine' );
 		$i18n_managed_by_batches = __( 'Managed by expiry batches.', 'tarkva-expiry-tracking-and-discount-engine' );
+		/**
+		 * Year span offered by the batch datepicker, relative to the current year.
+		 *
+		 * This is not merely cosmetic: jQuery UI clamps a hand-typed year back into this range, so
+		 * too narrow a span silently rewrites a date the merchant deliberately entered. Wide enough
+		 * here for genuinely long-dated goods (tinned food, spirits, supplements). Nothing in PHP or
+		 * the database constrains the date -- normalize_date() takes any four-digit year and the
+		 * column is a MySQL DATE -- so this filter is the only ceiling that exists.
+		 */
+		$year_range = (string) apply_filters( 'wcde_datepicker_year_range', '-2:+30' );
 		// Output buffering, not a string literal -- raw template output is never scanned for PHP
 		// variables, so this script's pervasive jQuery '$' shorthand ($btn, $el, $tb, ...) passes
 		// through untouched, while the i18n values below can still be echoed inline through
@@ -244,7 +254,7 @@ class WCDE_Batch_Admin {
 jQuery(function($){
 			function initPickers(ctx){
 				if(!$.fn.datepicker){return;}
-				$(ctx).find('.wcde-date').not('.hasDatepicker').datepicker({dateFormat:'yy-mm-dd',changeMonth:true,changeYear:true,yearRange:'-1:+6'});
+				$(ctx).find('.wcde-date').not('.hasDatepicker').datepicker({dateFormat:'yy-mm-dd',changeMonth:true,changeYear:true,yearRange:'<?php echo esc_js( $year_range ); ?>'});
 			}
 			function rowHtml(names){
 				return '<tr><td><input type="text" class="wcde-date" name="'+names.d+'" value="" placeholder="YYYY-MM-DD" autocomplete="off" style="width:100%"></td>'
