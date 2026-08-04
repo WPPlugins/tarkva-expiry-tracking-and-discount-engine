@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Tarkva - Expiry Tracking and Discount Engine
  * Description: Track batch/expiry dates natively and apply automatic clearance pricing as products approach their best-before or use-by date. Admin UI, front-end notices, and product-feed support.
- * Version: 1.8.5
+ * Version: 1.8.6
  * Author: Tarkva
  * Author URI: https://tarkva.com
  * Text Domain: tarkva-expiry-tracking-and-discount-engine
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 // Authoritative version string the Pro add-on checks against (see WCDEA_REQUIRES_WCDE_VERSION in
 // tarkva-expiry-tracking-and-discount-engine-pro.php). Keep this in sync with the Version: header above —
 // they're two separate strings WordPress has no way to keep matched for you.
-define( 'WCDE_VERSION', '1.8.5' );
+define( 'WCDE_VERSION', '1.8.6' );
 
 /**
  * Allowed HTML for a translated string that legitimately carries its own markup (an admin notice, a
@@ -218,8 +218,15 @@ class WCDE_Engine {
 			'velocity_ceiling_pct'      => 0,       // 0 = no maximum (inert default)
 			'notice_bb'          => __( 'Discounted due to best-before date approaching', 'tarkva-expiry-tracking-and-discount-engine' ),
 			'notice_ub'          => __( 'Discounted due to use-by date approaching', 'tarkva-expiry-tracking-and-discount-engine' ),
-			'notice_bb_color'    => '#b32d2e', // background color behind the notice text
+			'notice_bb_color'    => '#b32d2e', // the notice TEXT color
 			'notice_ub_color'    => '#b32d2e',
+			// Optional solid background behind the notice. Off by default so a notice is plain
+			// coloured text; the colour picker alone cannot express "no background" (a colour input
+			// always submits some hex), which is why each one carries its own enable flag.
+			'notice_bb_bg_enabled' => 0,
+			'notice_bb_bg_color'   => '#b32d2e',
+			'notice_ub_bg_enabled' => 0,
+			'notice_ub_bg_color'   => '#b32d2e',
 			'notice_show_qty'    => 0,
 			'notice_bb_days'     => 0, // "show notice within N days" -- best-before and use-by controlled separately
 			'notice_ub_days'     => 0,
@@ -228,12 +235,16 @@ class WCDE_Engine {
 			'qty_newline'        => 0,
 			'notice_general'     => '',
 			'notice_general_color' => '#b32d2e', // Pro; shared by the product-page and cart-page fallback notice
+			'notice_general_bg_enabled' => 0, // Pro
+			'notice_general_bg_color'   => '#b32d2e', // Pro
 			'general_multibatch' => 1,
 			'notice_position'    => 'before_cart_form',
 			'notice_selector'    => '',
 			'notice_sel_pos'     => 'after',
 			'cart_notice'        => '',
 			'cart_notice_color'  => '#b32d2e', // Pro
+			'cart_notice_bg_enabled' => 0, // Pro
+			'cart_notice_bg_color'   => '#b32d2e', // Pro
 			// Pro; live product-page countdown to the sellable deadline. Days+hours (no minutes --
 			// the threshold is a coarse "start showing around now" gate, not a precision setting;
 			// the countdown display itself still ticks down to the minute once shown).
@@ -606,16 +617,30 @@ class WCDE_Frontend {
 	 * Pro add-on's general/cart notices so every notice looks consistent regardless of which plugin
 	 * built it.
 	 *
-	 * `display:inline-block` deliberately is NOT here: the notice is printed through wp_kses(),
-	 * whose style-attribute filter drops any property outside WordPress's own allowed list, and
-	 * `display` is not on it. It lives on the .wcde-notice class instead (see frontend_css()), or
-	 * the coloured box would stretch the full width of its container.
+	 * $color is the TEXT colour, always applied. $bg is an OPTIONAL solid background; passing ''
+	 * (the default) leaves the notice as plain coloured text on the page's own background.
+	 *
+	 * Every property emitted here is on WordPress's allowed-CSS list, so the whole style survives
+	 * the wp_kses() call this markup is printed through. `display:inline-block` is the exception --
+	 * kses strips it -- so a background-backed notice gets that from the .wcde-notice class in
+	 * frontend_css() instead, without which the coloured box would stretch its full container width.
+	 *
+	 * Second argument is optional so an older paid add-on that calls this with one argument keeps
+	 * working, simply without a background, rather than fataling on a version mismatch.
 	 */
-	public static function notice_style( $color ) {
-		return 'background:' . esc_attr( $color ) . ';color:#fff;font-weight:600;padding:4px 10px;border-radius:4px;margin:4px 0 10px;';
+	public static function notice_style( $color, $bg = '' ) {
+		$css = 'color:' . esc_attr( $color ) . ';font-weight:600;margin:4px 0 10px;';
+		if ( '' !== $bg ) {
+			$css .= 'background:' . esc_attr( $bg ) . ';padding:4px 10px;border-radius:4px;';
+		}
+		return $css;
 	}
 
-	/** The one rule notice_style() cannot carry inline -- see its docblock. */
+	/**
+	 * The single rule notice_style() cannot carry inline, because wp_kses() strips `display`.
+	 * Harmless when no notice uses a background: an inline-block div with margins lays out the
+	 * same as a block one for this content.
+	 */
 	public function frontend_css() {
 		wp_register_style( 'wcde-frontend', false, array(), WCDE_VERSION );
 		wp_enqueue_style( 'wcde-frontend' );
@@ -679,7 +704,9 @@ class WCDE_Frontend {
 				$text  = trim( (string) ( 'use_by' === $kind ? ( $s['notice_ub'] ?? '' ) : ( $s['notice_bb'] ?? '' ) ) );
 				$color = 'use_by' === $kind ? ( $s['notice_ub_color'] ?? '#b32d2e' ) : ( $s['notice_bb_color'] ?? '#b32d2e' );
 				if ( '' !== $text ) {
-					$html = '<div class="wcde-notice" style="' . self::notice_style( $color ) . '">' . esc_html( $text ) . '</div>';
+					$bg_on = 'use_by' === $kind ? ! empty( $s['notice_ub_bg_enabled'] ) : ! empty( $s['notice_bb_bg_enabled'] );
+					$bg    = $bg_on ? ( 'use_by' === $kind ? ( $s['notice_ub_bg_color'] ?? '' ) : ( $s['notice_bb_bg_color'] ?? '' ) ) : '';
+					$html  = '<div class="wcde-notice" style="' . self::notice_style( $color, $bg ) . '">' . esc_html( $text ) . '</div>';
 				}
 			}
 		}

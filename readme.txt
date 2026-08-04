@@ -4,7 +4,7 @@ Tags: woocommerce, expiry date, discounts, clearance, inventory
 Requires at least: 6.5
 Tested up to: 7.0
 Requires PHP: 8.0
-Stable tag: 1.8.5
+Stable tag: 1.8.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -110,6 +110,19 @@ Not at this time — this plugin is purpose-built for expiry-driven clearance. F
    date, at a glance: days remaining, sell-through ratio, and the live discounted price.
 
 == Changelog ==
+
+= 1.8.6 =
+
+**Changed**
+
+* Discount notices are now coloured text by default, rather than white text inside a solid coloured
+  box. The colour you choose for each notice is its **text** colour.
+
+**New**
+
+* Each notice also gained an optional background colour, off by default, with its own tick box so
+  "no background" stays a real choice. Text colour and background sit side by side on the same
+  settings row. Available for the best-before, use-by, general and cart notices alike.
 
 = 1.8.5 =
 
@@ -343,6 +356,10 @@ that this one is unusually risky. This applies only to this free plugin — the 
 covered by this section; see its own LICENSE.txt for the terms that apply to it.
 
 == Upgrade Notice ==
+
+= 1.8.6 =
+Notices now show as coloured text instead of a coloured box; a background is available as an
+optional extra per notice. Worth a look at a product page after updating.
 
 = 1.8.5 =
 Documentation only — the listing now states the WooCommerce requirement explicitly. No functional

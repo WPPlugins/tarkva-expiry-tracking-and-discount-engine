@@ -277,6 +277,12 @@ class WCDE_Admin_UI {
 		$s['notice_ub']          = sanitize_text_field( wp_unslash( $_POST['notice_ub'] ?? '' ) );
 		$s['notice_bb_color']    = sanitize_hex_color( wp_unslash( $_POST['notice_bb_color'] ?? '' ) ) ?: '#b32d2e';
 		$s['notice_ub_color']    = sanitize_hex_color( wp_unslash( $_POST['notice_ub_color'] ?? '' ) ) ?: '#b32d2e';
+		// Background is opt-in per notice: the checkbox is what distinguishes "no background" from
+		// a deliberately chosen one, since the colour input itself always submits a value.
+		$s['notice_bb_bg_enabled'] = ! empty( $_POST['notice_bb_bg_enabled'] ) ? 1 : 0;
+		$s['notice_bb_bg_color']   = sanitize_hex_color( wp_unslash( $_POST['notice_bb_bg_color'] ?? '' ) ) ?: '#b32d2e';
+		$s['notice_ub_bg_enabled'] = ! empty( $_POST['notice_ub_bg_enabled'] ) ? 1 : 0;
+		$s['notice_ub_bg_color']   = sanitize_hex_color( wp_unslash( $_POST['notice_ub_bg_color'] ?? '' ) ) ?: '#b32d2e';
 		$s['notice_bb_days']     = max( 0, isset( $_POST['notice_bb_days'] ) ? intval( wp_unslash( $_POST['notice_bb_days'] ) ) : 0 );
 		$s['notice_ub_days']     = max( 0, isset( $_POST['notice_ub_days'] ) ? intval( wp_unslash( $_POST['notice_ub_days'] ) ) : 0 );
 		$s['notice_position']    = isset( $_POST['notice_position'] ) ? sanitize_key( wp_unslash( $_POST['notice_position'] ) ) : 'before_cart_form';
@@ -291,8 +297,12 @@ class WCDE_Admin_UI {
 			$s['qty_newline']        = ! empty( $_POST['qty_newline'] ) ? 1 : 0;
 			$s['cart_notice']        = sanitize_text_field( wp_unslash( $_POST['cart_notice'] ?? '' ) );
 			$s['cart_notice_color'] = sanitize_hex_color( wp_unslash( $_POST['cart_notice_color'] ?? '' ) ) ?: '#b32d2e';
+			$s['cart_notice_bg_enabled'] = ! empty( $_POST['cart_notice_bg_enabled'] ) ? 1 : 0;
+			$s['cart_notice_bg_color']   = sanitize_hex_color( wp_unslash( $_POST['cart_notice_bg_color'] ?? '' ) ) ?: '#b32d2e';
 			$s['notice_general']     = sanitize_text_field( wp_unslash( $_POST['notice_general'] ?? '' ) );
 			$s['notice_general_color'] = sanitize_hex_color( wp_unslash( $_POST['notice_general_color'] ?? '' ) ) ?: '#b32d2e';
+			$s['notice_general_bg_enabled'] = ! empty( $_POST['notice_general_bg_enabled'] ) ? 1 : 0;
+			$s['notice_general_bg_color']   = sanitize_hex_color( wp_unslash( $_POST['notice_general_bg_color'] ?? '' ) ) ?: '#b32d2e';
 			$s['general_multibatch'] = ! empty( $_POST['general_multibatch'] ) ? 1 : 0;
 			$s['discount_timer_enabled']  = ! empty( $_POST['discount_timer_enabled'] ) ? 1 : 0;
 			$s['discount_timer_days']     = max( 0, isset( $_POST['discount_timer_days'] ) ? intval( wp_unslash( $_POST['discount_timer_days'] ) ) : 0 );
@@ -1065,6 +1075,32 @@ class WCDE_Admin_UI {
 	}
 
 	/* ---- Display (front-end) ---- */
+	/**
+	 * Text colour plus an optional background colour for one notice, on a single horizontal line so
+	 * a notice still occupies one settings row.
+	 *
+	 * The background needs its own enable checkbox rather than the colour picker alone: a colour
+	 * input always submits a valid hex (browsers default it to black), so a bare picker cannot
+	 * express "no background" and the first save would silently box every notice in black.
+	 *
+	 * Prints rather than returns. The markup carries white-space:nowrap, which wp_kses() strips --
+	 * safe here only because a literal format string printed with printf() never passes through kses.
+	 */
+	private function notice_colors( $s, $key, $dis = '' ) {
+		printf(
+			'<label style="margin-left:10px;white-space:nowrap">%1$s <input type="color" name="%2$s_color" value="%3$s" style="vertical-align:middle"%4$s></label>'
+			. '<label style="margin-left:16px;white-space:nowrap"><input type="checkbox" name="%2$s_bg_enabled" value="1" %5$s%4$s> %6$s</label>'
+			. '<input type="color" name="%2$s_bg_color" value="%7$s" style="vertical-align:middle;margin-left:4px"%4$s>',
+			esc_html__( 'Text', 'tarkva-expiry-tracking-and-discount-engine' ),
+			esc_attr( $key ),
+			esc_attr( $s[ $key . '_color' ] ?? '#b32d2e' ),
+			esc_attr( $dis ),
+			checked( ! empty( $s[ $key . '_bg_enabled' ] ), true, false ),
+			esc_html__( 'Background', 'tarkva-expiry-tracking-and-discount-engine' ),
+			esc_attr( $s[ $key . '_bg_color' ] ?? '#b32d2e' )
+		);
+	}
+
 	private function render_display() {
 		$s = $this->e()->settings();
 		$d = WCDE_Expiry_Display::settings();
@@ -1095,9 +1131,15 @@ class WCDE_Admin_UI {
 
 		echo '<h4 style="margin:28px 0 6px;padding-bottom:6px;font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:#1d2327;border-bottom:1px solid #dcdcde">' . esc_html__( 'Notice text', 'tarkva-expiry-tracking-and-discount-engine' ) . '</h4>';
 		echo '<table class="form-table"><tbody>';
-		printf( '<tr><th>%s</th><td><input type="text" name="notice_bb" value="%s" class="regular-text" placeholder="%s"> <input type="color" name="notice_bb_color" value="%s" style="vertical-align:middle;margin-left:8px"></td></tr>', wp_kses( $this->heading( __( 'Best-before notice', 'tarkva-expiry-tracking-and-discount-engine' ), __( 'Shown on discounted best-before products. The color box sets the notice\'s background.', 'tarkva-expiry-tracking-and-discount-engine' ) ), wcde_ui_allowed_html() ), esc_attr( $s['notice_bb'] ), esc_attr__( 'Discounted due to best-before date approaching', 'tarkva-expiry-tracking-and-discount-engine' ), esc_attr( $s['notice_bb_color'] ?? '#b32d2e' ) );
+		echo '<tr><th>' . wp_kses( $this->heading( __( 'Best-before notice', 'tarkva-expiry-tracking-and-discount-engine' ), __( 'Shown on discounted best-before products. Colors below set the notice text and its optional background.', 'tarkva-expiry-tracking-and-discount-engine' ) ), wcde_ui_allowed_html() ) . '</th><td>';
+		printf( '<input type="text" name="notice_bb" value="%s" class="regular-text" placeholder="%s"%s>', esc_attr( $s['notice_bb'] ), esc_attr__( 'Discounted due to best-before date approaching', 'tarkva-expiry-tracking-and-discount-engine' ), '' );
+		$this->notice_colors( $s, 'notice_bb', '' );
+		echo '</td></tr>';
 		printf( '<tr><th>%s</th><td><input type="number" name="notice_bb_days" value="%d" min="0"> %s<p class="description">%s</p></td></tr>', wp_kses( $this->heading( __( 'Show best-before notice within', 'tarkva-expiry-tracking-and-discount-engine' ), __( 'Days-left is measured to the sellable deadline (printed date + grace), matching the pricing logic. 0 = always while discounted. Controlled separately from the use-by notice below.', 'tarkva-expiry-tracking-and-discount-engine' ) ), wcde_ui_allowed_html() ), (int) ( $s['notice_bb_days'] ?? 0 ), esc_html__( 'days', 'tarkva-expiry-tracking-and-discount-engine' ), esc_html__( 'Only show the best-before notice once the product is within this many days of its sellable deadline (the printed date plus/minus the grace offset). 0 = show whenever discounted.', 'tarkva-expiry-tracking-and-discount-engine' ) );
-		printf( '<tr><th>%s</th><td><input type="text" name="notice_ub" value="%s" class="regular-text" placeholder="%s"> <input type="color" name="notice_ub_color" value="%s" style="vertical-align:middle;margin-left:8px"></td></tr>', wp_kses( $this->heading( __( 'Use-by notice', 'tarkva-expiry-tracking-and-discount-engine' ), __( 'Shown on discounted use-by products. The color box sets the notice\'s background.', 'tarkva-expiry-tracking-and-discount-engine' ) ), wcde_ui_allowed_html() ), esc_attr( $s['notice_ub'] ), esc_attr__( 'Discounted due to use-by date approaching', 'tarkva-expiry-tracking-and-discount-engine' ), esc_attr( $s['notice_ub_color'] ?? '#b32d2e' ) );
+		echo '<tr><th>' . wp_kses( $this->heading( __( 'Use-by notice', 'tarkva-expiry-tracking-and-discount-engine' ), __( 'Shown on discounted use-by products. Colors below set the notice text and its optional background.', 'tarkva-expiry-tracking-and-discount-engine' ) ), wcde_ui_allowed_html() ) . '</th><td>';
+		printf( '<input type="text" name="notice_ub" value="%s" class="regular-text" placeholder="%s"%s>', esc_attr( $s['notice_ub'] ), esc_attr__( 'Discounted due to use-by date approaching', 'tarkva-expiry-tracking-and-discount-engine' ), '' );
+		$this->notice_colors( $s, 'notice_ub', '' );
+		echo '</td></tr>';
 		printf( '<tr><th>%s</th><td><input type="number" name="notice_ub_days" value="%d" min="0"> %s<p class="description">%s</p></td></tr>', wp_kses( $this->heading( __( 'Show use-by notice within', 'tarkva-expiry-tracking-and-discount-engine' ), __( 'Days-left is measured to the sellable deadline (printed date + grace), matching the pricing logic. 0 = always while discounted. Controlled separately from the best-before notice above.', 'tarkva-expiry-tracking-and-discount-engine' ) ), wcde_ui_allowed_html() ), (int) ( $s['notice_ub_days'] ?? 0 ), esc_html__( 'days', 'tarkva-expiry-tracking-and-discount-engine' ), esc_html__( 'Only show the use-by notice once the product is within this many days of its sellable deadline (the printed date plus/minus the grace offset). 0 = show whenever discounted.', 'tarkva-expiry-tracking-and-discount-engine' ) );
 		echo '</tbody></table>';
 
@@ -1124,9 +1166,17 @@ class WCDE_Admin_UI {
 		echo '<h4 style="margin:28px 0 6px;padding-bottom:6px;font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:#1d2327;border-bottom:1px solid #dcdcde">' . esc_html__( 'Other notices', 'tarkva-expiry-tracking-and-discount-engine' ) . wp_kses( WCDE_Pro::badge(), wcde_ui_allowed_html() ) . '</h4>';
 		echo '<table class="form-table"><tbody>';
 		/* translators: 1: field label, 2: current value, 3: placeholder text, 4: disabled attribute when unlicensed, 5: colour value, 6: disabled attribute, 7: field description */
-		printf( '<tr><th>%s</th><td><input type="text" name="cart_notice" value="%s" class="regular-text" placeholder="%s"%s> <input type="color" name="cart_notice_color" value="%s" style="vertical-align:middle;margin-left:8px"%s><p class="description">%s</p></td></tr>', wp_kses( $this->heading( __( 'Cart-page reminder', 'tarkva-expiry-tracking-and-discount-engine' ), __( 'Short reminder next to the discounted cart line.', 'tarkva-expiry-tracking-and-discount-engine' ) ), wcde_ui_allowed_html() ), esc_attr( $s['cart_notice'] ), esc_attr__( 'Discounted — nearing expiry date', 'tarkva-expiry-tracking-and-discount-engine' ), ( wcde_is_pro() ? '' : ' disabled' ), esc_attr( $s['cart_notice_color'] ?? '#b32d2e' ), ( wcde_is_pro() ? '' : ' disabled' ), esc_html__( 'Shown under the discounted product in the cart. Empty = off. The color box sets the notice\'s background.', 'tarkva-expiry-tracking-and-discount-engine' ) );
+		echo '<tr><th>' . wp_kses( $this->heading( __( 'Cart-page reminder', 'tarkva-expiry-tracking-and-discount-engine' ), __( 'Short reminder next to the discounted cart line.', 'tarkva-expiry-tracking-and-discount-engine' ) ), wcde_ui_allowed_html() ) . '</th><td>';
+		printf( '<input type="text" name="cart_notice" value="%s" class="regular-text" placeholder="%s"%s>', esc_attr( $s['cart_notice'] ), esc_attr__( 'Discounted — nearing expiry date', 'tarkva-expiry-tracking-and-discount-engine' ), ( wcde_is_pro() ? '' : ' disabled' ) );
+		$this->notice_colors( $s, 'cart_notice', ( wcde_is_pro() ? '' : ' disabled' ) );
+		printf( '<p class="description">%s</p>', esc_html__( 'Shown under the discounted product in the cart. Empty = off.', 'tarkva-expiry-tracking-and-discount-engine' ) );
+		echo '</td></tr>';
 		/* translators: 1: field label, 2: current value, 3: placeholder text, 4: disabled attribute when unlicensed, 5: colour value, 6: disabled attribute, 7: field description */
-		printf( '<tr><th>%s</th><td><input type="text" name="notice_general" value="%s" class="regular-text" placeholder="%s"%s> <input type="color" name="notice_general_color" value="%s" style="vertical-align:middle;margin-left:8px"%s><p class="description">%s</p></td></tr>', wp_kses( $this->heading( __( 'General discount notice', 'tarkva-expiry-tracking-and-discount-engine' ), __( 'Fallback wording for when the discount is active but the expiry-urgency message isn\'t yet the prominent reason for it.', 'tarkva-expiry-tracking-and-discount-engine' ) ), wcde_ui_allowed_html() ), esc_attr( $s['notice_general'] ), esc_attr__( 'Discounted stock: %d', 'tarkva-expiry-tracking-and-discount-engine' ), ( wcde_is_pro() ? '' : ' disabled' ), esc_attr( $s['notice_general_color'] ?? '#b32d2e' ), ( wcde_is_pro() ? '' : ' disabled' ), esc_html__( 'Shown when discounted but not showing the regular notice yet. %d = quantity, empty = off.', 'tarkva-expiry-tracking-and-discount-engine' ) );
+		echo '<tr><th>' . wp_kses( $this->heading( __( 'General discount notice', 'tarkva-expiry-tracking-and-discount-engine' ), __( 'Fallback wording for when the discount is active but the expiry-urgency message isn\'t yet the prominent reason for it.', 'tarkva-expiry-tracking-and-discount-engine' ) ), wcde_ui_allowed_html() ) . '</th><td>';
+		printf( '<input type="text" name="notice_general" value="%s" class="regular-text" placeholder="%s"%s>', esc_attr( $s['notice_general'] ), esc_attr__( 'Discounted stock: %d', 'tarkva-expiry-tracking-and-discount-engine' ), ( wcde_is_pro() ? '' : ' disabled' ) );
+		$this->notice_colors( $s, 'notice_general', ( wcde_is_pro() ? '' : ' disabled' ) );
+		printf( '<p class="description">%s</p>', esc_html__( 'Shown when discounted but not showing the regular notice yet. %d = quantity, empty = off.', 'tarkva-expiry-tracking-and-discount-engine' ) );
+		echo '</td></tr>';
 		printf( '<tr><th>%s</th><td><label><input type="checkbox" name="general_multibatch" value="1" %s%s> %s</label><p class="description">%s</p></td></tr>', wp_kses( $this->heading( __( 'General notice toggle', 'tarkva-expiry-tracking-and-discount-engine' ), __( 'Restricts the general discount notice above to only when a price split is actually possible.', 'tarkva-expiry-tracking-and-discount-engine' ) ), wcde_ui_allowed_html() ), checked( ! empty( $s['general_multibatch'] ), true, false ), ( wcde_is_pro() ? '' : ' disabled' ), esc_html__( 'Only show when multiple batches are in stock', 'tarkva-expiry-tracking-and-discount-engine' ), esc_html__( 'Only apply the notice above when multiple batches are in stock. Can be useful for showing the amount of stock that is discounted.', 'tarkva-expiry-tracking-and-discount-engine' ) );
 		echo '</tbody></table>';
 
