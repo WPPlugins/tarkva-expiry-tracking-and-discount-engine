@@ -280,9 +280,9 @@ class WCDE_Admin_UI {
 		// Background is opt-in per notice: the checkbox is what distinguishes "no background" from
 		// a deliberately chosen one, since the colour input itself always submits a value.
 		$s['notice_bb_bg_enabled'] = ! empty( $_POST['notice_bb_bg_enabled'] ) ? 1 : 0;
-		$s['notice_bb_bg_color']   = sanitize_hex_color( wp_unslash( $_POST['notice_bb_bg_color'] ?? '' ) ) ?: '#b32d2e';
+		$s['notice_bb_bg_color']   = sanitize_hex_color( wp_unslash( $_POST['notice_bb_bg_color'] ?? '' ) ) ?: '#f8d7da';
 		$s['notice_ub_bg_enabled'] = ! empty( $_POST['notice_ub_bg_enabled'] ) ? 1 : 0;
-		$s['notice_ub_bg_color']   = sanitize_hex_color( wp_unslash( $_POST['notice_ub_bg_color'] ?? '' ) ) ?: '#b32d2e';
+		$s['notice_ub_bg_color']   = sanitize_hex_color( wp_unslash( $_POST['notice_ub_bg_color'] ?? '' ) ) ?: '#f8d7da';
 		$s['notice_bb_days']     = max( 0, isset( $_POST['notice_bb_days'] ) ? intval( wp_unslash( $_POST['notice_bb_days'] ) ) : 0 );
 		$s['notice_ub_days']     = max( 0, isset( $_POST['notice_ub_days'] ) ? intval( wp_unslash( $_POST['notice_ub_days'] ) ) : 0 );
 		$s['notice_position']    = isset( $_POST['notice_position'] ) ? sanitize_key( wp_unslash( $_POST['notice_position'] ) ) : 'before_cart_form';
@@ -298,11 +298,11 @@ class WCDE_Admin_UI {
 			$s['cart_notice']        = sanitize_text_field( wp_unslash( $_POST['cart_notice'] ?? '' ) );
 			$s['cart_notice_color'] = sanitize_hex_color( wp_unslash( $_POST['cart_notice_color'] ?? '' ) ) ?: '#b32d2e';
 			$s['cart_notice_bg_enabled'] = ! empty( $_POST['cart_notice_bg_enabled'] ) ? 1 : 0;
-			$s['cart_notice_bg_color']   = sanitize_hex_color( wp_unslash( $_POST['cart_notice_bg_color'] ?? '' ) ) ?: '#b32d2e';
+			$s['cart_notice_bg_color']   = sanitize_hex_color( wp_unslash( $_POST['cart_notice_bg_color'] ?? '' ) ) ?: '#f8d7da';
 			$s['notice_general']     = sanitize_text_field( wp_unslash( $_POST['notice_general'] ?? '' ) );
 			$s['notice_general_color'] = sanitize_hex_color( wp_unslash( $_POST['notice_general_color'] ?? '' ) ) ?: '#b32d2e';
 			$s['notice_general_bg_enabled'] = ! empty( $_POST['notice_general_bg_enabled'] ) ? 1 : 0;
-			$s['notice_general_bg_color']   = sanitize_hex_color( wp_unslash( $_POST['notice_general_bg_color'] ?? '' ) ) ?: '#b32d2e';
+			$s['notice_general_bg_color']   = sanitize_hex_color( wp_unslash( $_POST['notice_general_bg_color'] ?? '' ) ) ?: '#f8d7da';
 			$s['general_multibatch'] = ! empty( $_POST['general_multibatch'] ) ? 1 : 0;
 			$s['discount_timer_enabled']  = ! empty( $_POST['discount_timer_enabled'] ) ? 1 : 0;
 			$s['discount_timer_days']     = max( 0, isset( $_POST['discount_timer_days'] ) ? intval( wp_unslash( $_POST['discount_timer_days'] ) ) : 0 );

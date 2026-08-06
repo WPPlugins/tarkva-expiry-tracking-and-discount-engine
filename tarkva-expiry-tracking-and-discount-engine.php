@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Tarkva - Expiry Tracking and Discount Engine
  * Description: Track batch/expiry dates natively and apply automatic clearance pricing as products approach their best-before or use-by date. Admin UI, front-end notices, and product-feed support.
- * Version: 1.8.6
+ * Version: 1.8.7
  * Author: Tarkva
  * Author URI: https://tarkva.com
  * Text Domain: tarkva-expiry-tracking-and-discount-engine
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 // Authoritative version string the Pro add-on checks against (see WCDEA_REQUIRES_WCDE_VERSION in
 // tarkva-expiry-tracking-and-discount-engine-pro.php). Keep this in sync with the Version: header above —
 // they're two separate strings WordPress has no way to keep matched for you.
-define( 'WCDE_VERSION', '1.8.6' );
+define( 'WCDE_VERSION', '1.8.7' );
 
 /**
  * Allowed HTML for a translated string that legitimately carries its own markup (an admin notice, a
@@ -223,10 +223,15 @@ class WCDE_Engine {
 			// Optional solid background behind the notice. Off by default so a notice is plain
 			// coloured text; the colour picker alone cannot express "no background" (a colour input
 			// always submits some hex), which is why each one carries its own enable flag.
+			//
+			// The background default is a LIGHT TINT, never the same value as the text colour above.
+			// Defaulting both to the same hex renders the notice invisible the moment a merchant
+			// ticks the box -- the markup is correct and the text is simply the same colour as the
+			// box behind it, which looks like the feature is broken rather than badly configured.
 			'notice_bb_bg_enabled' => 0,
-			'notice_bb_bg_color'   => '#b32d2e',
+			'notice_bb_bg_color'   => '#f8d7da',
 			'notice_ub_bg_enabled' => 0,
-			'notice_ub_bg_color'   => '#b32d2e',
+			'notice_ub_bg_color'   => '#f8d7da',
 			'notice_show_qty'    => 0,
 			'notice_bb_days'     => 0, // "show notice within N days" -- best-before and use-by controlled separately
 			'notice_ub_days'     => 0,
@@ -236,7 +241,7 @@ class WCDE_Engine {
 			'notice_general'     => '',
 			'notice_general_color' => '#b32d2e', // Pro; shared by the product-page and cart-page fallback notice
 			'notice_general_bg_enabled' => 0, // Pro
-			'notice_general_bg_color'   => '#b32d2e', // Pro
+			'notice_general_bg_color'   => '#f8d7da', // Pro
 			'general_multibatch' => 1,
 			'notice_position'    => 'before_cart_form',
 			'notice_selector'    => '',
@@ -244,7 +249,7 @@ class WCDE_Engine {
 			'cart_notice'        => '',
 			'cart_notice_color'  => '#b32d2e', // Pro
 			'cart_notice_bg_enabled' => 0, // Pro
-			'cart_notice_bg_color'   => '#b32d2e', // Pro
+			'cart_notice_bg_color'   => '#f8d7da', // Pro
 			// Pro; live product-page countdown to the sellable deadline. Days+hours (no minutes --
 			// the threshold is a coarse "start showing around now" gate, not a precision setting;
 			// the countdown display itself still ticks down to the minute once shown).
@@ -693,10 +698,21 @@ class WCDE_Frontend {
 			$limit = (int) ( 'use_by' === $kind ? ( $s['notice_ub_days'] ?? 0 ) : ( $s['notice_bb_days'] ?? 0 ) );
 
 			// Days-left gate: only show the expiry notice within N days of the sellable deadline (0 = always).
+			//
+			// Derived from the plan's stored front_date (a DATE) against today, NOT from its stored
+			// days_to_date (an INTEGER). That integer is frozen at the moment of the last reconcile and
+			// never ages, so on any schedule less frequent than daily it drifts: a plan written when the
+			// deadline was 8 days out keeps reporting 8 forever, and a window of 7 then hides a notice
+			// for a product that is really 2 days from its deadline. Recomputing from the date costs no
+			// extra query -- front_date is already in the meta being read here.
 			$show = true;
 			if ( $limit > 0 ) {
 				$plan      = json_decode( (string) get_post_meta( $pid, '_wcde_plan', true ), true );
-				$days_left = is_array( $plan ) && isset( $plan['days_to_date'] ) ? (int) $plan['days_to_date'] : null;
+				$days_left = null;
+				if ( is_array( $plan ) && ! empty( $plan['front_date'] ) ) {
+					$grace     = $this->engine->grace_for( ! empty( $plan['kind'] ) ? $plan['kind'] : $kind );
+					$days_left = WCDE_Dates::days_until( $plan['front_date'], $grace );
+				}
 				if ( null !== $days_left && $days_left > $limit ) { $show = false; }
 			}
 

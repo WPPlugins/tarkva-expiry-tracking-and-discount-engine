@@ -4,7 +4,7 @@ Tags: woocommerce, expiry date, discounts, clearance, inventory
 Requires at least: 6.5
 Tested up to: 7.0
 Requires PHP: 8.0
-Stable tag: 1.8.6
+Stable tag: 1.8.7
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -110,6 +110,20 @@ Not at this time — this plugin is purpose-built for expiry-driven clearance. F
    date, at a glance: days remaining, sell-through ratio, and the live discounted price.
 
 == Changelog ==
+
+= 1.8.7 =
+
+**Fixed**
+
+* The "show notice within N days" setting measured against a day count frozen at the last automatic
+  recalculation, instead of against today. On any schedule less frequent than daily this drifted:
+  a product genuinely 1 day from its sellable deadline could be treated as though it were still 8
+  days away, so the notice stayed hidden until the window was widened well past the number the
+  merchant actually wanted. The remaining days are now recalculated from the batch date on every
+  page view, so the window means what it says regardless of when the last recalculation ran.
+* Ticking a notice's background colour box produced an apparently blank notice. The background
+  defaulted to the same red as the notice text, so the text was drawn in the same colour as the box
+  behind it. Backgrounds now default to a light tint, visible immediately when switched on.
 
 = 1.8.6 =
 
@@ -356,6 +370,12 @@ that this one is unusually risky. This applies only to this free plugin — the 
 covered by this section; see its own LICENSE.txt for the terms that apply to it.
 
 == Upgrade Notice ==
+
+= 1.8.7 =
+Fixes the "show notice within N days" window, which was measured against a stale day count and so
+could hide a notice for a product that was genuinely days from its deadline. Also fixes notice
+background colours defaulting to the same red as the notice text. Recommended if you run the
+automatic recalculation less often than daily.
 
 = 1.8.6 =
 Notices now show as coloured text instead of a coloured box; a background is available as an
