@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Tarkva - Expiry Tracking and Discount Engine
  * Description: Track batch/expiry dates natively and apply automatic clearance pricing as products approach their best-before or use-by date. Admin UI, front-end notices, and product-feed support.
- * Version: 1.8.7
+ * Version: 1.8.8
  * Author: Tarkva
  * Author URI: https://tarkva.com
  * Text Domain: tarkva-expiry-tracking-and-discount-engine
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 // Authoritative version string the Pro add-on checks against (see WCDEA_REQUIRES_WCDE_VERSION in
 // tarkva-expiry-tracking-and-discount-engine-pro.php). Keep this in sync with the Version: header above —
 // they're two separate strings WordPress has no way to keep matched for you.
-define( 'WCDE_VERSION', '1.8.7' );
+define( 'WCDE_VERSION', '1.8.8' );
 
 /**
  * Allowed HTML for a translated string that legitimately carries its own markup (an admin notice, a
@@ -700,20 +700,34 @@ class WCDE_Frontend {
 			// Days-left gate: only show the expiry notice within N days of the sellable deadline (0 = always).
 			//
 			// Derived from the plan's stored front_date (a DATE) against today, NOT from its stored
-			// days_to_date (an INTEGER). That integer is frozen at the moment of the last reconcile and
-			// never ages, so on any schedule less frequent than daily it drifts: a plan written when the
-			// deadline was 8 days out keeps reporting 8 forever, and a window of 7 then hides a notice
-			// for a product that is really 2 days from its deadline. Recomputing from the date costs no
-			// extra query -- front_date is already in the meta being read here.
+			// days_to_date (an INTEGER).
+			//
+			// _wcde_plan is only written when apply_reconcile() has an ACTION to take, and an action
+			// only exists when the price actually changes. A managed product sitting inside the same
+			// discount tier computes the same sale price on every run, so the plan is left untouched
+			// and its days_to_date freezes at whatever it was the day the tier was entered. This is
+			// NOT a function of how often the schedule runs -- a daily reconcile skips the write just
+			// as reliably as a monthly one, because there is genuinely nothing to apply. Comparing the
+			// merchant's "show within N days" window against that frozen integer therefore hid the
+			// notice for a product that was really 1 day from its deadline but still reporting 8.
+			//
+			// The plan's own front_date is not enough either, for the same reason: if the front batch
+			// sells out and the NEXT batch happens to fall in the same discount tier, the price does
+			// not change, so the plan is not rewritten and its front_date keeps pointing at a batch
+			// with no stock left. The day count is therefore taken from the LIVE front batch --
+			// resolved exactly as compute_plan() and wcde-expiry-display.php resolve it, so the notice,
+			// the printed date and the price can never disagree about which batch is current. The
+			// stored front_date remains the fallback for the one case front_batch() cannot answer
+			// (nothing sellable left at all), which preserves the previous behaviour there.
 			$show = true;
 			if ( $limit > 0 ) {
-				$plan      = json_decode( (string) get_post_meta( $pid, '_wcde_plan', true ), true );
-				$days_left = null;
-				if ( is_array( $plan ) && ! empty( $plan['front_date'] ) ) {
-					$grace     = $this->engine->grace_for( ! empty( $plan['kind'] ) ? $plan['kind'] : $kind );
-					$days_left = WCDE_Dates::days_until( $plan['front_date'], $grace );
+				$plan = json_decode( (string) get_post_meta( $pid, '_wcde_plan', true ), true );
+				if ( is_array( $plan ) ) {
+					$grace = $this->engine->grace_for( $kind );
+					$front = WCDE_Batch_Store::front_batch( (int) $pid, $grace );
+					$date  = $front ? $front['date'] : (string) ( $plan['front_date'] ?? '' );
+					if ( '' !== $date && WCDE_Dates::days_until( $date, $grace ) > $limit ) { $show = false; }
 				}
-				if ( null !== $days_left && $days_left > $limit ) { $show = false; }
 			}
 
 			if ( $show ) {
