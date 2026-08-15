@@ -479,6 +479,10 @@ class WCDE_Batch_Store {
 		$product_id = (int) $product_id;
 
 		WCDE_Expiry_Type::set( $product_id, $type );
+		// Same test WCDE_Expiry_Type::set() itself uses one line above: anything other than these
+		// two values is "not expiry-tracked", exactly as that method's own else-branch deletes the
+		// type meta for anything outside this set.
+		$wants_tracking = in_array( $type, array( 'best_before', 'use_by' ), true );
 
 		// set_batches() below DELETES every existing batch row for this product before inserting
 		// whatever was just submitted -- if an already-past-its-window, still-unsold batch isn't

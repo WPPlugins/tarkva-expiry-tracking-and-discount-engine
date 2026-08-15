@@ -4,7 +4,7 @@ Tags: woocommerce, expiry date, discounts, clearance, inventory
 Requires at least: 6.5
 Tested up to: 7.0
 Requires PHP: 8.0
-Stable tag: 1.8.8
+Stable tag: 1.8.9
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -110,6 +110,16 @@ Not at this time — this plugin is purpose-built for expiry-driven clearance. F
    date, at a glance: days remaining, sell-through ratio, and the live discounted price.
 
 == Changelog ==
+
+= 1.8.9 =
+
+**Fixed**
+
+* An issue where saving a product's batches — from the full product edit screen, Quick Edit, or the
+  Pro CSV importer — could clear that product's batch list instead of saving the changes, without
+  updating the WooCommerce stock quantity shown for the product. If you've added or edited a
+  product's batch dates or quantities recently, please check that product's batch list and re-enter
+  it if it appears empty.
 
 = 1.8.8 =
 
@@ -262,6 +272,10 @@ Not at this time — this plugin is purpose-built for expiry-driven clearance. F
 This plugin is free software, licensed under the GPLv2 (or later) — see LICENSE.txt in this plugin's own folder for the full license text, or https://www.gnu.org/licenses/old-licenses/gpl-2.0.html. In plain terms: you're free to use, study, modify, and redistribute this plugin, including copies you've modified yourself, for any purpose, commercial or otherwise. There is no warranty of any kind, including for any financial gain or loss resulting from the automatic pricing decisions this plugin makes on your store. As with any plugin that automatically modifies your store's data, keep your own regular backups before and during use — standard practice for any such plugin, not a sign that this one is unusually risky. This applies only to this free plugin — the separately-sold "Expiry Tracking and Discount Engine PRO" add-on is not distributed under the GPL and is not covered by this section; see its own LICENSE.txt for the terms that apply to it.
 
 == Upgrade Notice ==
+
+= 1.8.9 =
+Fixes an issue affecting batch saves. Recommended for all users — after updating, check any product
+whose batches you've recently edited and re-enter its batch list if it appears empty.
 
 = 1.8.8 =
 Completes the 1.8.7 notice-timing fix. The notice now reads the batch actually being sold from, so it can no longer appear on a product that is still weeks away from its deadline. Recommended for all users, particularly stores that keep several batches of the same product.
