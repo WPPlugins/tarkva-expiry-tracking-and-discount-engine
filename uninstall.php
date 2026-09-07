@@ -69,6 +69,7 @@ foreach ( $wcde_tables as $wcde_table ) {
 // Per-product meta this plugin owns.
 $wcde_product_meta_keys = array(
 	'_wcde_managed',
+	'_wcde_managed_price',
 	'_wcde_cap',
 	'_wcde_plan',
 	'_wcde_expiry_type',

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Tarkva - Expiry Tracking and Discount Engine
  * Description: Track batch/expiry dates natively and apply automatic clearance pricing as products approach their best-before or use-by date. Admin UI, front-end notices, and product-feed support.
- * Version: 1.8.9
+ * Version: 1.9.0
  * Author: Tarkva
  * Author URI: https://tarkva.com
  * Text Domain: tarkva-expiry-tracking-and-discount-engine
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 // Authoritative version string the Pro add-on checks against (see WCDEA_REQUIRES_WCDE_VERSION in
 // tarkva-expiry-tracking-and-discount-engine-pro.php). Keep this in sync with the Version: header above —
 // they're two separate strings WordPress has no way to keep matched for you.
-define( 'WCDE_VERSION', '1.8.9' );
+define( 'WCDE_VERSION', '1.9.0' );
 
 /**
  * Allowed HTML for a translated string that legitimately carries its own markup (an admin notice, a
@@ -336,6 +336,37 @@ class WCDE_Engine {
 		}
 	}
 
+	public function is_manual_sale( $pid, $cur_sale, $managed ) {
+		if ( '' === $cur_sale || null === $cur_sale ) { return false; }
+		if ( ! $managed ) { return true; }
+		$engine_price = get_post_meta( $pid, '_wcde_managed_price', true );
+		return '' !== $engine_price && (float) $cur_sale !== (float) $engine_price;
+	}
+
+	public static function backfill_managed_prices() {
+		if ( get_option( 'wcde_managed_price_backfilled' ) ) { return; }
+		global $wpdb;
+		$limit = 2000;
+		$ids   = $wpdb->get_col( $wpdb->prepare(
+			"SELECT m.post_id FROM {$wpdb->postmeta} m
+			 LEFT JOIN {$wpdb->postmeta} p ON p.post_id = m.post_id AND p.meta_key = %s
+			 WHERE m.meta_key = %s AND m.meta_value = %s AND p.post_id IS NULL
+			 LIMIT %d",
+			'_wcde_managed_price', '_wcde_managed', 'yes', $limit
+		) );
+		foreach ( $ids as $pid ) {
+			update_post_meta( (int) $pid, '_wcde_managed_price', (string) get_post_meta( (int) $pid, '_sale_price', true ) );
+		}
+		if ( count( $ids ) < $limit ) { update_option( 'wcde_managed_price_backfilled', 1, false ); }
+	}
+
+	public function release_managed( $pid ) {
+		delete_post_meta( $pid, '_wcde_managed' );
+		delete_post_meta( $pid, '_wcde_managed_price' );
+		delete_post_meta( $pid, '_wcde_cap' );
+		delete_post_meta( $pid, '_wcde_plan' );
+	}
+
 	/** Whether the owner has excluded this product (or its parent, for a variation, or its
 	 *  category) from discount-engine management entirely — checked once, here, so every caller
 	 *  (compute_plan and therefore build_plan_rows/apply_reconcile) respects it. */
@@ -469,7 +500,7 @@ class WCDE_Engine {
 
 			$managed  = ( 'yes' === get_post_meta( $pid, '_wcde_managed', true ) );
 			$cur_sale = $product->get_sale_price();
-			$has_manual_sale = ( '' !== $cur_sale && null !== $cur_sale && ! $managed );
+			$has_manual_sale = $this->is_manual_sale( $pid, $cur_sale, $managed );
 
 			$plan     = $this->compute_plan( $pid );
 			$want_pct = $plan ? $plan['pct'] : 0;
@@ -477,7 +508,11 @@ class WCDE_Engine {
 
 			if ( $has_manual_sale ) {
 				if ( $this->should_take_over_manual_sale( $s, $want_pct, $want_sale, $cur_sale ) ) { $action = 'set'; }
-				else { $manual++; continue; }
+				else {
+					$manual++;
+					if ( $live && $managed ) { $this->release_managed( $pid ); }
+					continue;
+				}
 			} else {
 				$action = '';
 				if ( $want_pct > 0 ) {
@@ -498,11 +533,13 @@ class WCDE_Engine {
 				if ( 'clear' === $action ) {
 					$product->set_sale_price( '' ); $product->save();
 					delete_post_meta( $pid, '_wcde_managed' );
+					delete_post_meta( $pid, '_wcde_managed_price' );
 					delete_post_meta( $pid, '_wcde_cap' );
 					delete_post_meta( $pid, '_wcde_plan' );
 				} else {
 					$product->set_sale_price( (string) $want_sale ); $product->save();
 					update_post_meta( $pid, '_wcde_managed', 'yes' );
+					update_post_meta( $pid, '_wcde_managed_price', (string) $want_sale );
 					update_post_meta( $pid, '_wcde_cap', (int) $plan['front_qty'] );
 					update_post_meta( $pid, '_wcde_plan', wp_json_encode( array(
 						'pct' => $want_pct, 'front_date' => $plan['front_date'], 'eff' => $plan['eff'], 'front_qty' => $plan['front_qty'],
@@ -525,6 +562,7 @@ class WCDE_Engine {
 				$p = wc_get_product( $pid );
 				if ( $p ) { $p->set_sale_price( '' ); $p->save(); wc_delete_product_transients( $pid ); do_action( 'wcde_product_price_changed', $pid ); }
 				delete_post_meta( $pid, '_wcde_managed' );
+				delete_post_meta( $pid, '_wcde_managed_price' );
 				delete_post_meta( $pid, '_wcde_cap' );
 				delete_post_meta( $pid, '_wcde_plan' );
 			}
@@ -833,6 +871,8 @@ $wcde_engine = new WCDE_Engine();
 new WCDE_Automation( $wcde_engine ); // cron + stock hooks (needed in all contexts, incl. checkout)
 new WCDE_Sales_Log(); // unconditional discount tagging, so Pro Reports has history from day one
 if ( ! is_admin() ) { $GLOBALS['wcde_frontend'] = new WCDE_Frontend( $wcde_engine ); } // global: reused by the Pro add-on
+
+add_action( 'admin_init', array( 'WCDE_Engine', 'backfill_managed_prices' ) );
 
 register_activation_hook( __FILE__, array( 'WCDE_Automation', 'activate' ) );
 register_activation_hook( __FILE__, array( 'WCDE_Batch_Store', 'maybe_install' ) );

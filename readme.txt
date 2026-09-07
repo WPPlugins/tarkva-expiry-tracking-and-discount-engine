@@ -4,7 +4,7 @@ Tags: woocommerce, expiry date, discounts, clearance, inventory
 Requires at least: 6.5
 Tested up to: 7.0
 Requires PHP: 8.0
-Stable tag: 1.8.9
+Stable tag: 1.9.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -111,15 +111,17 @@ Not at this time — this plugin is purpose-built for expiry-driven clearance. F
 
 == Changelog ==
 
+= 1.9.0 =
+
+**Fixed**
+
+* Sale prices set by hand on a product that already had an expiry discount were reverted on the next save, whichever "manual sale prices" setting was chosen. That setting now applies to these products too.
+
 = 1.8.9 =
 
 **Fixed**
 
-* An issue where saving a product's batches — from the full product edit screen, Quick Edit, or the
-  Pro CSV importer — could clear that product's batch list instead of saving the changes, without
-  updating the WooCommerce stock quantity shown for the product. If you've added or edited a
-  product's batch dates or quantities recently, please check that product's batch list and re-enter
-  it if it appears empty.
+* An issue where saving a product's batches — from the full product edit screen, Quick Edit, or the Pro CSV importer — could clear that product's batch list instead of saving the changes, without updating the WooCommerce stock quantity shown for the product. If you've added or edited a product's batch dates or quantities recently, please check that product's batch list and re-enter it if it appears empty.
 
 = 1.8.8 =
 
@@ -273,9 +275,11 @@ This plugin is free software, licensed under the GPLv2 (or later) — see LICENS
 
 == Upgrade Notice ==
 
+= 1.9.0 =
+Fixes hand-set sale prices being reverted on already-discounted products. A product you price yourself no longer shows the expiry notice.
+
 = 1.8.9 =
-Fixes an issue affecting batch saves. Recommended for all users — after updating, check any product
-whose batches you've recently edited and re-enter its batch list if it appears empty.
+Fixes an issue affecting batch saves. Recommended for all users — after updating, check any product whose batches you've recently edited and re-enter its batch list if it appears empty.
 
 = 1.8.8 =
 Completes the 1.8.7 notice-timing fix. The notice now reads the batch actually being sold from, so it can no longer appear on a product that is still weeks away from its deadline. Recommended for all users, particularly stores that keep several batches of the same product.
