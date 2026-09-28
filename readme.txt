@@ -4,7 +4,7 @@ Tags: woocommerce, expiry date, discounts, clearance, inventory
 Requires at least: 6.5
 Tested up to: 7.0
 Requires PHP: 8.0
-Stable tag: 1.9.0
+Stable tag: 1.9.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -110,6 +110,17 @@ Not at this time — this plugin is purpose-built for expiry-driven clearance. F
    date, at a glance: days remaining, sell-through ratio, and the live discounted price.
 
 == Changelog ==
+
+= 1.9.1 =
+
+**Fixed**
+
+* Stock and availability now update right after an order or refund changes a product's batches. With the Pro add-on's instant recompute, prices update at the same moment.
+* Removing or selling a product's last batch now sets its stock to 0, including when saving a product whose batch list is already empty, and its expiry discount is removed by the next scheduled run. Stock left over from earlier deletions is corrected the same way.
+* A product with no sellable batch is no longer shown as in stock.
+* Refunds with restocking now return units to the batch they were sold from, even if that batch was already sold out or removed.
+* Sold-out batches are now removed from the batch list.
+* Discounts on individual variations are now recorded correctly for reporting.
 
 = 1.9.0 =
 
@@ -274,6 +285,9 @@ Not at this time — this plugin is purpose-built for expiry-driven clearance. F
 This plugin is free software, licensed under the GPLv2 (or later) — see LICENSE.txt in this plugin's own folder for the full license text, or https://www.gnu.org/licenses/old-licenses/gpl-2.0.html. In plain terms: you're free to use, study, modify, and redistribute this plugin, including copies you've modified yourself, for any purpose, commercial or otherwise. There is no warranty of any kind, including for any financial gain or loss resulting from the automatic pricing decisions this plugin makes on your store. As with any plugin that automatically modifies your store's data, keep your own regular backups before and during use — standard practice for any such plugin, not a sign that this one is unusually risky. This applies only to this free plugin — the separately-sold "Expiry Tracking and Discount Engine PRO" add-on is not distributed under the GPL and is not covered by this section; see its own LICENSE.txt for the terms that apply to it.
 
 == Upgrade Notice ==
+
+= 1.9.1 =
+Fixes stock and discounts after a batch sells out, is removed or is refunded. Recommended for all users.
 
 = 1.9.0 =
 Fixes hand-set sale prices being reverted on already-discounted products. A product you price yourself no longer shows the expiry notice.

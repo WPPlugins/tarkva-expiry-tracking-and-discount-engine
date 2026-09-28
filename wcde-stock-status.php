@@ -19,6 +19,7 @@ class WCDE_Stock_Status {
 		add_action( 'wcde_cron_reconcile', array( $this, 'sweep_all' ), 20 );
 		add_action( 'woocommerce_updated_product_stock', array( $this, 'refresh_id' ), 30 );
 		add_action( 'woocommerce_product_set_stock', array( $this, 'refresh_obj' ), 30 );
+		add_action( 'wcde_batches_changed', array( $this, 'on_batches_changed' ), 10 );
 
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
 			WP_CLI::add_command( 'wcde sweep_status', array( $this, 'cli_sweep' ) );
@@ -37,30 +38,34 @@ class WCDE_Stock_Status {
 		return $engine ? $engine->grace_for( $type ) : 0;
 	}
 
-	/** Desired status for a product, or null if it shouldn't be touched. */
+	/**
+	 * Desired status for a product, or null if it shouldn't be touched. A tracked product is only
+	 * in stock while it has a sellable batch — a leftover _stock number alone never makes it
+	 * purchasable. Variable parents are left to WooCommerce, which derives them from variations.
+	 */
 	private static function desired_status( $pid ) {
 		$type = self::expiry_type( $pid );
 		if ( ! $type ) { return null; }                 // untracked -> leave WooCommerce's own status
 		$raw = get_post_meta( $pid, '_stock', true );
 		if ( '' === $raw || null === $raw ) { return null; } // not managing stock
-		$sellable = (float) $raw - (int) WCDE_Batch_Source::overdue_amount( $pid, self::grace_for( $type ) );
+		if ( 'variable' === WC_Product_Factory::get_product_type( $pid ) ) { return null; }
+		$grace    = self::grace_for( $type );
+		$sellable = min(
+			(float) $raw - (int) WCDE_Batch_Source::overdue_amount( $pid, $grace ),
+			(float) WCDE_Batch_Source::sellable_amount( $pid, $grace )
+		);
 		return ( $sellable <= 0 ) ? 'outofstock' : 'instock';
 	}
 
-	/** Enforce _stock = batch sum for tracked products (heals ATUM/manual drift). */
+	/** Enforce _stock = batch total for batch-driven products (heals ATUM/manual drift). */
 	public static function resync_stock( $pid ) {
 		if ( ! self::active() ) { return; }
-		$pid = (int) $pid;
-		if ( ! self::expiry_type( $pid ) ) { return; }
-		$batches = WCDE_Batch_Store::get_batches( $pid );
-		if ( empty( $batches ) ) { return; }               // no batches -> don't touch stock
-		$product = wc_get_product( $pid );
-		if ( ! $product || ! $product->get_manage_stock() ) { return; }
-		$sum = (int) WCDE_Batch_Store::total_qty( $pid );
-		$cur = get_post_meta( $pid, '_stock', true );
-		if ( '' === $cur || (int) $cur !== $sum ) {
-			wc_update_product_stock( $product, $sum, 'set' );
-		}
+		WCDE_Batch_Store::sync_stock( (int) $pid );
+	}
+
+	public function on_batches_changed( $pid ) {
+		self::resync_stock( $pid );
+		self::refresh( $pid );
 	}
 
 	/** Persist status via direct meta write (no product save -> no stock-hook recursion). */
@@ -86,8 +91,8 @@ class WCDE_Stock_Status {
 		// Same WP-Cron reasoning as WCDE_Automation::run_cron() — this fires on its own schedule
 		// regardless of WooCommerce's current active state.
 		if ( ! self::active() || ! class_exists( 'WooCommerce' ) ) { return; }
-		global $wpdb;
-		$ids = $wpdb->get_col( $wpdb->prepare( 'SELECT DISTINCT product_id FROM %i', WCDE_Batch_Store::batches_table() ) );
+		WCDE_Batch_Store::purge_empty_batches();
+		$ids = WCDE_Batch_Store::tracked_product_ids();
 		if ( $ids ) {
 			_prime_post_caches( array_map( 'intval', $ids ), false, true );
 			WCDE_Batch_Store::warm_batches( $ids );
@@ -103,8 +108,7 @@ class WCDE_Stock_Status {
 	 * : Report only; write nothing.
 	 */
 	public function cli_sweep( $args, $assoc ) {
-		global $wpdb;
-		$ids = $wpdb->get_col( $wpdb->prepare( 'SELECT DISTINCT product_id FROM %i', WCDE_Batch_Store::batches_table() ) );
+		$ids = WCDE_Batch_Store::tracked_product_ids();
 		if ( $ids ) {
 			_prime_post_caches( array_map( 'intval', $ids ), false, true );
 			WCDE_Batch_Store::warm_batches( $ids );

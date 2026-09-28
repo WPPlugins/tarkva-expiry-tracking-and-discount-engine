@@ -10,28 +10,29 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 class WCDE_Batch_Source {
 
 	/**
-	 * Product IDs that have native batches (optionally filtered by category slug).
+	 * Product IDs the pricing engine works over: every tracked product, including one whose
+	 * batches have all gone, so its discount is cleared. Optionally filtered by category slug
+	 * (a variation matches through its parent).
 	 */
 	public static function native_product_ids( $cat, $limit ) {
-		global $wpdb;
 		$limit = max( 1, (int) $limit );
-		$bt    = WCDE_Batch_Store::batches_table();
-
+		$ids   = WCDE_Batch_Store::tracked_product_ids();
 		if ( $cat ) {
-			return $wpdb->get_col( $wpdb->prepare(
-				"SELECT DISTINCT b.product_id
-				   FROM %i b
-				   JOIN {$wpdb->term_relationships} tr ON tr.object_id = b.product_id
-				   JOIN {$wpdb->term_taxonomy} tt ON tt.term_taxonomy_id = tr.term_taxonomy_id AND tt.taxonomy = 'product_cat'
-				   JOIN {$wpdb->terms} t ON t.term_id = tt.term_id AND t.slug = %s
-				  LIMIT %d",
-				$bt, $cat, $limit
-			) );
+			$ids = array_values( array_filter( $ids, function ( $pid ) use ( $cat ) {
+				$owner = (int) wp_get_post_parent_id( $pid ) ?: (int) $pid;
+				return has_term( $cat, 'product_cat', $owner );
+			} ) );
 		}
-		return $wpdb->get_col( $wpdb->prepare(
-			'SELECT DISTINCT product_id FROM %i LIMIT %d',
-			$bt, $limit
-		) );
+		return array_slice( $ids, 0, $limit );
+	}
+
+	/** Units in batches that can still be sold (positive qty, sellable deadline not yet passed). */
+	public static function sellable_amount( $pid, $grace ) {
+		$n = 0;
+		foreach ( WCDE_Batch_Store::get_live_batches( (int) $pid ) as $b ) {
+			if ( WCDE_Dates::days_until( $b['date'], $grace ) >= 0 ) { $n += (int) $b['qty']; }
+		}
+		return $n;
 	}
 
 	/**

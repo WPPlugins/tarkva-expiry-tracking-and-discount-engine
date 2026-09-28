@@ -28,10 +28,11 @@ class WCDE_Sales_Log {
 	 */
 	public function tag_line_item( $item, $cart_item_key, $values, $order ) {
 		if ( ! empty( $values['wcde_full'] ) ) { return; } // full-price split line (Pro cart-split): not discounted
-		$pid = $values['product_id'] ?? 0;
+		$pid = (int) ( $values['product_id'] ?? 0 );
 		if ( ! $pid ) { return; }
+		$vid = (int) ( $values['variation_id'] ?? 0 );
 
-		$product = wc_get_product( $pid );
+		$product = wc_get_product( $vid ?: $pid );
 
 		// Per-unit regular ("list") price at time of purchase, tagged for EVERY line regardless of
 		// whether the engine managed it -- the only reliable source of "list price" for a
@@ -44,6 +45,8 @@ class WCDE_Sales_Log {
 			if ( $regular > 0 ) { $item->add_meta_data( '_wcde_regular_snapshot', $regular, true ); }
 		}
 
+		// Discounts are priced per variation when a variation carries its own batches.
+		if ( $vid && 'yes' === get_post_meta( $vid, '_wcde_managed', true ) ) { $pid = $vid; }
 		if ( 'yes' !== get_post_meta( $pid, '_wcde_managed', true ) ) { return; }
 
 		$plan = json_decode( (string) get_post_meta( $pid, '_wcde_plan', true ), true );

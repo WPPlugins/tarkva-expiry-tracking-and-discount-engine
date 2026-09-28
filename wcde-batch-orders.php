@@ -92,14 +92,18 @@ class WCDE_Batch_Orders {
 	 * ============================================================ */
 
 	/**
-	 * Which id carries this line item's batches (variation if it has its own, else product).
 	 * The id that carries this line item's batches (variation if it has its own, else product).
+	 * Batch history counts, not just current rows, so a product whose batches have all sold out or
+	 * been removed is still recorded.
 	 */
 	private function batch_product_id_for_item( $item ) {
 		$vid = is_callable( array( $item, 'get_variation_id' ) ) ? (int) $item->get_variation_id() : 0;
-		if ( $vid && WCDE_Batch_Store::get_batches( $vid ) ) { return $vid; }
-		$pid = (int) $item->get_product_id();
-		if ( WCDE_Batch_Store::get_batches( $pid ) ) { return $pid; }
+		return $this->batch_owner( $vid, (int) $item->get_product_id() );
+	}
+
+	private function batch_owner( $vid, $pid ) {
+		if ( $vid && WCDE_Batch_Store::has_batch_history( $vid ) ) { return (int) $vid; }
+		if ( $pid && WCDE_Batch_Store::has_batch_history( $pid ) ) { return (int) $pid; }
 		return 0;
 	}
 
@@ -153,7 +157,8 @@ class WCDE_Batch_Orders {
 		try {
 			$engine = $this->engine();
 			if ( ! $engine ) { return; }
-			$notes = array();
+			$notes   = array();
+			$touched = array();
 
 			foreach ( $order->get_items() as $item_id => $item ) {
 				if ( ! $item instanceof WC_Order_Item_Product ) { continue; }
@@ -167,6 +172,7 @@ class WCDE_Batch_Orders {
 			$qty  = (int) apply_filters( 'wcde_order_item_quantity', $item->get_quantity(), $order, $item );
 				$plan = $this->plan_consumption( $pid, $qty );
 				if ( ! $plan ) { continue; }
+				$touched[ $pid ] = true;
 
 				foreach ( $plan as $p ) {
 					if ( null !== $p['date'] ) {
@@ -184,6 +190,11 @@ class WCDE_Batch_Orders {
 			}
 			$order->update_meta_data( self::REDUCED_FLAG, 'yes' );
 			$order->save();
+
+			// WooCommerce's stock hooks fired before the batches changed; re-run batch-driven checks.
+			foreach ( array_keys( $touched ) as $pid ) {
+				do_action( 'wcde_batches_changed', (int) $pid );
+			}
 		} catch ( \Throwable $e ) {
 			if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
 				// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- diagnostic for a caught exception, emitted only when WP_DEBUG is on.
@@ -217,7 +228,9 @@ class WCDE_Batch_Orders {
 	/**
 	 * WC restocked ($new-$old) units of $product from a refund. Put them back into the batches
 	 * this product actually consumed, newest-consumed first, capped by the ledger so we never
-	 * over-restock across multiple partial refunds.
+	 * over-restock across multiple partial refunds. A batch that has since sold out or been
+	 * removed is recreated. Units with no batch to return to are not kept: stock is then brought
+	 * back in line with the batch total, so a tracked product never holds batchless stock.
 	 */
 	public function on_restock_refunded_item( $product_id, $old_stock, $new_stock, $order, $product ) {
 		$restocked = (int) $new_stock - (int) $old_stock;
@@ -228,10 +241,10 @@ class WCDE_Batch_Orders {
 			$table = WCDE_Batch_Store::consumption_table();
 
 			// Resolve the batch id (variation vs parent) the same way reduce did.
-			$pid = ( $product instanceof WC_Product && WCDE_Batch_Store::get_batches( $product->get_id() ) )
-				? (int) $product->get_id()
-				: (int) $product_id;
-			if ( ! WCDE_Batch_Store::get_batches( $pid ) ) { return; }
+			$own    = $product instanceof WC_Product ? (int) $product->get_id() : (int) $product_id;
+			$parent = $product instanceof WC_Product ? (int) $product->get_parent_id() : 0;
+			$pid    = $parent ? $this->batch_owner( $own, $parent ) : $this->batch_owner( 0, $own );
+			if ( ! $pid || ! WCDE_Expiry_Type::get( $pid ) ) { return; }
 
 			// Ledger rows for this product on this order that still have restock headroom.
 			$item_ids = array();
@@ -267,8 +280,8 @@ class WCDE_Batch_Orders {
 				) );
 				$remaining -= $take;
 			}
-			// If $remaining > 0 here, the surplus came from dateless/overflow consumption with no
-			// batch to return it to — nothing to do, and WC's own stock has already been corrected.
+
+			do_action( 'wcde_batches_changed', $pid );
 		} catch ( \Throwable $e ) {
 			if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
 				// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- diagnostic for a caught exception, emitted only when WP_DEBUG is on.

@@ -443,8 +443,53 @@ class WCDE_Batch_Store {
 				$table, (int) $qty, (int) $product_id, $date
 			)
 		);
-		if ( $affected > 0 ) { self::invalidate_cache( $product_id ); }
+		if ( $affected > 0 ) {
+			$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE product_id = %d AND expiry_date = %s AND qty <= 0', $table, (int) $product_id, $date ) );
+			self::invalidate_cache( $product_id );
+		}
 		return $affected;
+	}
+
+	/** Remove every sold-out (qty <= 0) batch row. A refund recreates a row from the ledger if needed. */
+	public static function purge_empty_batches() {
+		global $wpdb;
+		$ids = $wpdb->get_col( $wpdb->prepare( 'SELECT DISTINCT product_id FROM %i WHERE qty <= 0', self::batches_table() ) );
+		if ( ! $ids ) { return 0; }
+		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE qty <= 0', self::batches_table() ) );
+		foreach ( $ids as $pid ) { self::invalidate_cache( (int) $pid ); }
+		return count( $ids );
+	}
+
+	/** Whether this product has, or has ever had, a batch: a live row, a sale from one, or logged waste. */
+	public static function has_batch_history( $product_id ) {
+		$product_id = (int) $product_id;
+		if ( ! $product_id ) { return false; }
+		if ( self::get_batches( $product_id ) ) { return true; }
+		global $wpdb;
+		if ( $wpdb->get_var( $wpdb->prepare( 'SELECT 1 FROM %i WHERE product_id = %d LIMIT 1', self::consumption_table(), $product_id ) ) ) { return true; }
+		return (bool) $wpdb->get_var( $wpdb->prepare( 'SELECT 1 FROM %i WHERE product_id = %d LIMIT 1', self::waste_log_table(), $product_id ) );
+	}
+
+	/**
+	 * Set WooCommerce stock to the batch total (expired units included — they are real stock the
+	 * owner still holds). Only for batch-driven products: pass $force when the caller knows the
+	 * product had batches, otherwise a product that has never had one keeps its stock untouched.
+	 */
+	public static function sync_stock( $product_id, $force = false ) {
+		$product_id = (int) $product_id;
+		if ( ! WCDE_Expiry_Type::get( $product_id ) ) { return; }
+		if ( ! $force && ! self::has_batch_history( $product_id ) ) { return; }
+		$product = wc_get_product( $product_id );
+		if ( ! $product || $product->is_type( 'variable' ) ) { return; }
+		if ( ! $product->get_manage_stock() ) {
+			$product->set_manage_stock( true );
+			$product->save();
+		}
+		$sum = self::total_qty( $product_id );
+		$cur = get_post_meta( $product_id, '_stock', true );
+		if ( '' === $cur || null === $cur || (float) $cur !== (float) $sum ) {
+			wc_update_product_stock( $product, $sum, 'set' );
+		}
 	}
 
 	/**
@@ -499,30 +544,23 @@ class WCDE_Batch_Store {
 		// "None": not expiry-tracked -> clear any batches and leave WooCommerce's native stock as-is.
 		if ( ! $wants_tracking ) {
 			self::set_batches( $product_id, array() );
+			do_action( 'wcde_batches_changed', $product_id );
 			return true;
 		}
 
+		$had_rows = (bool) self::get_batches( $product_id );
 		self::set_batches( $product_id, $batches );
 
-		// Tracked: batches are the source of truth for stock. Sync WooCommerce _stock to the batch
-		// total (total physical), overwriting any manual stock edit; force manage-stock on.
-		if ( ! empty( $batches ) ) {
-			$product = wc_get_product( $product_id );
-			if ( $product ) {
-				if ( ! $product->get_manage_stock() ) {
-					$product->set_manage_stock( true );
-					$product->save();
-				}
-				wc_update_product_stock( $product, self::total_qty( $product_id ), 'set' );
-			}
-		}
+		// Tracked: batches are the source of truth for stock, including an emptied list (stock 0).
+		self::sync_stock( $product_id, $had_rows || ! empty( $batches ) );
+		do_action( 'wcde_batches_changed', $product_id );
 		return true;
 	}
 
 	/**
-	 * Every product ID this store considers "tracked" — has batch rows, or has the expiry-type meta
-	 * set, or both. Shared by WCDE_Backup::snapshot() and CSV export so this union query exists in
-	 * exactly one place.
+	 * Every product ID this store considers "tracked" — has batch rows, the expiry-type meta, or
+	 * batch sales/waste history. Shared by the nightly jobs, reporting, backups and CSV export so
+	 * this union exists in exactly one place.
 	 */
 	public static function tracked_product_ids() {
 		global $wpdb;
@@ -532,6 +570,20 @@ class WCDE_Batch_Store {
 			WCDE_Expiry_Type::META, 'best_before', 'use_by'
 		) );
 		$ids = array_unique( array_map( 'intval', array_merge( (array) $ids1, (array) $ids2 ) ) );
+
+		// Sold-out batch rows are deleted, so a product whose batches have all gone (a variation has
+		// no type meta of its own) is still tracked if it has sales or waste history.
+		$hist = array_merge(
+			(array) $wpdb->get_col( $wpdb->prepare( 'SELECT DISTINCT product_id FROM %i WHERE expiry_date IS NOT NULL', self::consumption_table() ) ),
+			(array) $wpdb->get_col( $wpdb->prepare( 'SELECT DISTINCT product_id FROM %i', self::waste_log_table() ) )
+		);
+		$hist = array_diff( array_unique( array_map( 'intval', $hist ) ), $ids );
+		if ( $hist ) {
+			_prime_post_caches( $hist, false, true );
+			foreach ( $hist as $pid ) {
+				if ( $pid && WCDE_Expiry_Type::get( $pid ) ) { $ids[] = $pid; }
+			}
+		}
 		sort( $ids );
 		return $ids;
 	}

@@ -121,27 +121,34 @@ class WCDE_Stock_Filter {
 	 * Filters
 	 * ============================================================ */
 
+	/** Units a shopper can actually buy: never more than the sellable batches hold. */
+	private static function sellable( $pid, $stock ) {
+		$type = self::expiry_type( $pid );
+		$batch_sellable = $type ? (float) WCDE_Batch_Source::sellable_amount( (int) $pid, self::grace_for( $type ) ) : 0;
+		return max( 0, min( (float) $stock - self::overdue( $pid ), $batch_sellable ) );
+	}
+
 	public function filter_quantity( $value, $product ) {
 		if ( ! self::active() || ! self::customer_context() ) { return $value; }
 		if ( '' === $value || null === $value ) { return $value; } // not managing stock
+		if ( $product->is_type( 'variable' ) ) { return $value; }
 		$pid = $product->get_id();
 		if ( ! self::expiry_type( $pid ) ) { return $value; }
 
-		$overdue = self::overdue( $pid );
-		if ( $overdue <= 0 ) { return $value; }
-		return max( 0, (float) $value - $overdue );
+		$sellable = self::sellable( $pid, $value );
+		return ( (float) $value === $sellable ) ? $value : $sellable;
 	}
 
 	public function filter_status( $status, $product ) {
 		if ( ! self::active() || ! self::availability_context() ) { return $status; }
 		if ( 'instock' !== $status ) { return $status; } // only ever downgrade to out-of-stock
+		if ( $product->is_type( 'variable' ) ) { return $status; }
 		$pid = $product->get_id();
 		if ( ! self::expiry_type( $pid ) ) { return $status; }
 
 		$raw = self::raw_stock( $pid );
 		if ( null === $raw ) { return $status; } // not managing stock -> leave alone
-		$sellable = $raw - self::overdue( $pid );
-		return ( $sellable <= 0 ) ? 'outofstock' : $status;
+		return ( self::sellable( $pid, $raw ) <= 0 ) ? 'outofstock' : $status;
 	}
 
 	/* ============================================================
