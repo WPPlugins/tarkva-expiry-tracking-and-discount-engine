@@ -257,8 +257,8 @@ class WCDE_Email_Summary {
 		$monthday = (int) get_option( self::MONTHDAY_OPTION, 1 );
 		$time     = get_option( self::TIME_OPTION, '09:00' );
 
-		echo '<h4 style="margin-top:0">' . esc_html__( 'Scheduled email summary', 'tarkva-expiry-tracking-and-discount-engine' ) . '</h4>';
-		echo '<p class="description" style="margin:-6px 0 12px">' . esc_html__( 'Emails the figures shown in the Overview and Rankings tabs on a schedule you choose, from whichever metrics you select below.', 'tarkva-expiry-tracking-and-discount-engine' ) . '</p>';
+		echo '<h3 class="wcde-subhead">' . esc_html__( 'Scheduled email summary', 'tarkva-expiry-tracking-and-discount-engine' ) . '</h3>';
+		echo '<p class="description">' . esc_html__( 'Emails the figures shown in the Overview and Rankings tabs on a schedule you choose, from whichever metrics you select below.', 'tarkva-expiry-tracking-and-discount-engine' ) . '</p>';
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
 		wp_nonce_field( 'wcde_email_summary_save' );
 		echo '<input type="hidden" name="action" value="wcde_email_summary_save">';

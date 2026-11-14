@@ -30,7 +30,12 @@ class WCDE_Admin_UI {
 	 *  making it look darker and less legible, the opposite of "brighter, diminished." The raw logo
 	 *  teal itself is too dark to read well against the dark sidebar; lightening it (not alpha) is
 	 *  what actually reads as legible there. */
-	public function menu_color_css() {
+	public function menu_color_css( $hook = '' ) {
+		// The page's own look (header bar, cards, settings rows) loads only on this plugin's page;
+		// the sidebar tint below has to load everywhere.
+		if ( 'product_page_wcde' === $hook ) {
+			wp_enqueue_style( 'wcde-admin', plugins_url( 'assets/admin.css', __FILE__ ), array(), WCDE_VERSION . '.' . (int) @filemtime( __DIR__ . '/assets/admin.css' ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a missing file only means no cache-busting suffix.
+		}
 		// Runs on every admin page (the sidebar submenu it tints is visible everywhere), so this
 		// registers its own empty-src handle to hang the inline CSS off of, via
 		// wp_add_inline_style() -- rather than echoing a raw <style> tag -- attached during
@@ -334,33 +339,11 @@ class WCDE_Admin_UI {
 
 	public function render() {
 		if ( ! class_exists( 'WooCommerce' ) ) {
-			echo '<div class="wrap"><h1>Expiry Tracking &amp; Discount Engine</h1><div class="notice notice-error inline"><p>' . esc_html__( 'WooCommerce is not active. Reactivate it to use the Discount Engine.', 'tarkva-expiry-tracking-and-discount-engine' ) . '</p></div></div>';
+			$this->page_open();
+			echo '</header><div class="notice notice-error inline"><p>' . esc_html__( 'WooCommerce is not active. Reactivate it to use the Discount Engine.', 'tarkva-expiry-tracking-and-discount-engine' ) . '</p></div></div>';
 			return;
 		}
 		$tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'dashboard';
-		echo '<div class="wrap">';
-		echo '<div style="margin-bottom:4px">';
-		// Checked with file_exists() rather than assumed present, so a future site/build missing
-		// this asset (e.g. a stripped-down deploy) silently shows no logo instead of a broken image
-		// icon on every single tab.
-		$logo_path = __DIR__ . '/assets/tarkva-logo.png';
-		if ( file_exists( $logo_path ) ) {
-			// vertical-align:middle (not a flex box-center) -- computed by the browser relative to
-			// the adjacent text's own baseline/font metrics, which is what "align an image with a
-			// line of text" actually means; a flex box-center ignores font metrics entirely and
-			// left the logo looking slightly off against the heading text.
-			printf(
-				'<a href="https://tarkva.com" target="_blank" rel="noopener" style="display:inline-block;vertical-align:middle"><img src="%s" alt="Tarkva" style="max-height:37px;vertical-align:middle;margin-right:16px"></a>',
-				esc_url( plugins_url( 'assets/tarkva-logo.png', __FILE__ ) . '?v=' . filemtime( $logo_path ) )
-			);
-		}
-		// WP admin's default h1 padding is asymmetric (padding-top:9px vs padding-bottom:4px) --
-		// zeroed here so the text sits centered within its own line-height box instead of shifted
-		// down by that 5px imbalance.
-		echo '<h1 style="display:inline-block;vertical-align:middle;margin:0;padding:0;position:relative;top:-1px">Expiry Tracking &amp; Discount Engine</h1>';
-		echo '</div>';
-		$notice_msg = isset( $_GET['wcde_msg'] ) ? sanitize_text_field( wp_unslash( $_GET['wcde_msg'] ) ) : '';
-		if ( '' !== $notice_msg ) { echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( rawurldecode( $notice_msg ) ) . '</p></div>'; }
 		$tabs = apply_filters( 'wcde_admin_tabs', array(
 			'dashboard' => __( 'Dashboard', 'tarkva-expiry-tracking-and-discount-engine' ),
 			'actions'   => __( 'Actions', 'tarkva-expiry-tracking-and-discount-engine' ),
@@ -368,9 +351,20 @@ class WCDE_Admin_UI {
 			'display'   => __( 'Display', 'tarkva-expiry-tracking-and-discount-engine' ),
 			'license'   => __( 'License', 'tarkva-expiry-tracking-and-discount-engine' ),
 		) );
-		echo '<h2 class="nav-tab-wrapper">';
-		foreach ( $tabs as $k => $l ) { printf( '<a href="%s" class="nav-tab %s">%s</a>', esc_url( $this->tab_url( $k ) ), $tab === $k ? 'nav-tab-active' : '', esc_html( $l ) ); }
-		echo '</h2>';
+		$active = isset( $tabs[ $tab ] ) ? $tab : 'dashboard';
+		$notice_msg = isset( $_GET['wcde_msg'] ) ? sanitize_text_field( wp_unslash( $_GET['wcde_msg'] ) ) : '';
+		$this->page_open( rawurldecode( $notice_msg ) );
+		echo '<nav class="wcde-tabs">';
+		foreach ( $tabs as $k => $l ) {
+			printf(
+				'<a href="%s" class="%s" aria-current="%s">%s</a>',
+				esc_url( $this->tab_url( $k ) ),
+				esc_attr( 'wcde-tab' . ( $active === $k ? ' is-active' : '' ) ),
+				esc_attr( $active === $k ? 'page' : 'false' ),
+				esc_html( $l )
+			);
+		}
+		echo '</nav></header>';
 		if ( 'engine' === $tab )       { $this->render_engine(); }
 		elseif ( 'display' === $tab )  { $this->render_display(); }
 		elseif ( 'actions' === $tab )  { $this->render_actions(); }
@@ -380,6 +374,44 @@ class WCDE_Admin_UI {
 		elseif ( has_action( 'wcde_admin_render_tab_' . $tab ) ) { do_action( 'wcde_admin_render_tab_' . $tab ); }
 		else { $this->render_dashboard(); }
 		echo '</div>';
+	}
+
+	/**
+	 * Opens the page and its header bar (logo, divider, plugin name), the same header every Tarkva
+	 * plugin uses. The caller adds the tabs and closes the header.
+	 *
+	 * The wp-header-end marker comes first: WordPress moves every admin notice to just after it, so
+	 * all notices (this plugin's $msg included) stack above the bar and never split the page.
+	 */
+	private function page_open( $msg = '' ) {
+		echo '<div class="wrap wcde-wrap"><hr class="wp-header-end">';
+		if ( '' !== $msg ) {
+			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( $msg ) . '</p></div>';
+		}
+		echo '<header class="wcde-bar"><div class="wcde-brand">';
+		// file_exists() so a build without the asset shows no logo, not a broken image.
+		$logo_path = __DIR__ . '/assets/tarkva-logo.png';
+		if ( file_exists( $logo_path ) ) {
+			printf(
+				'<a class="wcde-logo" href="https://tarkva.com" target="_blank" rel="noopener"><img src="%s" alt="Tarkva" width="85" height="26"></a>',
+				esc_url( add_query_arg( 'ver', WCDE_VERSION . '.' . (int) filemtime( $logo_path ), plugins_url( 'assets/tarkva-logo.png', __FILE__ ) ) )
+			);
+		}
+		echo '<h1>' . esc_html__( 'Expiry & Discounts', 'tarkva-expiry-tracking-and-discount-engine' ) . '</h1></div>';
+	}
+
+	/**
+	 * Opens a section card. $title and $intro are plain text; $badge is WCDE_Pro::badge() markup or ''.
+	 * $class adds a modifier, e.g. 'wcde-card-pro' for the tinted PRO teaser card.
+	 */
+	private function card_open( $title, $badge = '', $intro = '', $class = '' ) {
+		echo '<section class="' . esc_attr( trim( 'wcde-card ' . $class ) ) . '"><h2>' . esc_html( $title ) . wp_kses( $badge, wcde_ui_allowed_html() ) . '</h2>';
+		if ( '' !== $intro ) {
+			echo '<p class="wcde-card-intro">' . esc_html( $intro ) . '</p>';
+		}
+	}
+	private function card_close() {
+		echo '</section>';
 	}
 
 	private function heading( $label, $tip ) {
@@ -393,11 +425,14 @@ class WCDE_Admin_UI {
 
 	/* ---- Dashboard ---- */
 	private function render_dashboard() {
-		echo '<h3>' . esc_html__( 'Reporting', 'tarkva-expiry-tracking-and-discount-engine' ) . '</h3>';
+		$this->card_open( __( 'Reporting', 'tarkva-expiry-tracking-and-discount-engine' ) );
 		$this->render_reporting_section();
+		$this->card_close();
 
-		echo '<hr style="margin:28px 0"><h3>' . esc_html__( 'Actively managed discounts', 'tarkva-expiry-tracking-and-discount-engine' ) . '</h3>';
+		$this->card_open( __( 'Actively managed discounts', 'tarkva-expiry-tracking-and-discount-engine' ) );
 		$this->render_managed_discounts();
+		$this->card_close();
+		$this->managed_search_js();
 	}
 
 	/**
@@ -408,11 +443,11 @@ class WCDE_Admin_UI {
 	 * reporting is added over time.
 	 */
 	private function render_reporting_section() {
-		echo '<div class="wcde-subtabs" style="margin-bottom:12px">';
-		echo '<button type="button" class="button wcde-subtab-btn button-primary" data-subtab="overview">' . esc_html__( 'Overview', 'tarkva-expiry-tracking-and-discount-engine' ) . '</button> ';
-		echo '<button type="button" class="button wcde-subtab-btn" data-subtab="rankings">' . esc_html__( 'Rankings', 'tarkva-expiry-tracking-and-discount-engine' ) . '</button> ';
-		echo '<button type="button" class="button wcde-subtab-btn" data-subtab="email">' . esc_html__( 'Email summary', 'tarkva-expiry-tracking-and-discount-engine' ) . '</button>';
-		echo '</div>';
+		echo '<div class="wcde-subtabs"><div class="wcde-segments">';
+		echo '<button type="button" class="wcde-segment wcde-subtab-btn is-active" aria-pressed="true" data-subtab="overview">' . esc_html__( 'Overview', 'tarkva-expiry-tracking-and-discount-engine' ) . '</button>';
+		echo '<button type="button" class="wcde-segment wcde-subtab-btn" aria-pressed="false" data-subtab="rankings">' . esc_html__( 'Rankings', 'tarkva-expiry-tracking-and-discount-engine' ) . '</button>';
+		echo '<button type="button" class="wcde-segment wcde-subtab-btn" aria-pressed="false" data-subtab="email">' . esc_html__( 'Email summary', 'tarkva-expiry-tracking-and-discount-engine' ) . '</button>';
+		echo '</div></div>';
 
 		echo '<div class="wcde-subtab-pane" data-subtab="overview">';
 		WCDE_Reports_Basic::render();
@@ -435,10 +470,21 @@ class WCDE_Admin_UI {
 	btns.forEach(function(btn){
 		btn.addEventListener('click', function(){
 			var target=btn.getAttribute('data-subtab');
-			btns.forEach(function(b){ b.classList.toggle('button-primary', b===btn); });
+			btns.forEach(function(b){ b.classList.toggle('is-active', b===btn); b.setAttribute('aria-pressed', b===btn ? 'true' : 'false'); });
 			document.querySelectorAll('.wcde-subtab-pane').forEach(function(p){
 				p.style.display = (p.getAttribute('data-subtab')===target) ? '' : 'none';
 			});
+		});
+	});
+	document.querySelectorAll('[data-wcde-custom]').forEach(function(seg){
+		var bar=seg.closest('.wcde-toolbar');
+		var form=bar?bar.querySelector('.wcde-range'):null;
+		if(!form){return;}
+		seg.addEventListener('click', function(e){
+			e.preventDefault();
+			form.hidden=!form.hidden;
+			seg.setAttribute('aria-expanded', form.hidden ? 'false' : 'true');
+			if(!form.hidden){ form.querySelector('input[type="date"]').focus(); }
 		});
 	});
 	var initial = new URLSearchParams(window.location.search).get('subtab');
@@ -474,7 +520,7 @@ class WCDE_Admin_UI {
 			if ( ! $group_rows ) { continue; }
 			$gid = 'wcde-managed-' . sanitize_html_class( $key );
 
-			echo '<h3>' . esc_html( $group['label'] ) . ' <span class="description">(' . count( $group_rows ) . ')</span></h3>';
+			echo '<h3 class="wcde-subhead">' . esc_html( $group['label'] ) . ' <span class="description">(' . count( $group_rows ) . ')</span></h3>';
 			if ( count( $group_rows ) > 15 ) {
 				printf( '<p><input type="text" class="regular-text wcde-managed-search" data-target="%s" placeholder="%s"></p>', esc_attr( $gid ), esc_attr__( 'Search by product name or ID…', 'tarkva-expiry-tracking-and-discount-engine' ) );
 			}
@@ -488,7 +534,7 @@ class WCDE_Admin_UI {
 				__( 'Sold/yr', 'tarkva-expiry-tracking-and-discount-engine' ), __( 'Ratio', 'tarkva-expiry-tracking-and-discount-engine' ), __( 'Earlier/Later', 'tarkva-expiry-tracking-and-discount-engine' ),
 				__( 'Disc %', 'tarkva-expiry-tracking-and-discount-engine' ), __( 'Regular', 'tarkva-expiry-tracking-and-discount-engine' ), __( 'Sale', 'tarkva-expiry-tracking-and-discount-engine' ),
 			) as $th ) {
-				echo '<th style="position:sticky;top:0;z-index:2;background:#fff">' . esc_html( $th ) . '</th>';
+				echo '<th class="wcde-rank-head">' . esc_html( $th ) . '</th>';
 			}
 			echo '</tr></thead><tbody>';
 			foreach ( $group_rows as $r ) {
@@ -502,6 +548,10 @@ class WCDE_Admin_UI {
 			}
 			echo '</tbody></table></div>';
 		}
+	}
+
+	/** Instant search box behaviour for the managed-discounts and Rankings tables (the Total row stays). */
+	private function managed_search_js() {
 		wp_register_script( 'wcde-managed-search', false, array(), WCDE_VERSION, true );
 		wp_enqueue_script( 'wcde-managed-search' );
 		ob_start();
@@ -513,6 +563,7 @@ class WCDE_Admin_UI {
 			var target=document.getElementById(input.getAttribute('data-target'));
 			if(!target){return;}
 			target.querySelectorAll('tbody tr').forEach(function(tr){
+				if(tr.querySelector('.wcde-rank-total')){return;}
 				tr.style.display = tr.textContent.toLowerCase().indexOf(term)===-1 ? 'none' : '';
 			});
 		});
@@ -530,7 +581,7 @@ class WCDE_Admin_UI {
 		$status = WCDE_Pro::status();
 		$checked = WCDE_Pro::checked_at();
 
-		echo '<h3>' . esc_html__( 'License', 'tarkva-expiry-tracking-and-discount-engine' ) . '</h3>';
+		$this->card_open( __( 'License', 'tarkva-expiry-tracking-and-discount-engine' ) );
 		if ( $is_pro ) {
 			echo '<div class="notice notice-success inline"><p><strong>' . esc_html__( 'Pro is active.', 'tarkva-expiry-tracking-and-discount-engine' ) . '</strong> ' . esc_html__( 'All Pro features are unlocked.', 'tarkva-expiry-tracking-and-discount-engine' ) . '</p></div>';
 		} elseif ( WCDE_Pro::addon_missing() ) {
@@ -558,7 +609,7 @@ class WCDE_Admin_UI {
 			echo '<table class="form-table"><tbody><tr><th>' . esc_html__( 'License key', 'tarkva-expiry-tracking-and-discount-engine' ) . '</th><td>'
 				. '<input type="text" name="license_key" value="" class="regular-text" placeholder="XXXXXXXX-XXXX-XXXX-XXXX" autocomplete="off">'
 				. '</td></tr></tbody></table>';
-			echo '<p><button class="button button-primary">' . esc_html__( 'Activate', 'tarkva-expiry-tracking-and-discount-engine' ) . '</button></p></form>';
+			echo '<div class="wcde-card-actions"><button class="button button-primary">' . esc_html__( 'Activate', 'tarkva-expiry-tracking-and-discount-engine' ) . '</button></div></form>';
 		} else {
 			$this->form_open( 'license_deactivate' );
 			printf( '<table class="form-table"><tbody><tr><th>%s</th><td><code>%s</code></td></tr>'
@@ -567,11 +618,13 @@ class WCDE_Admin_UI {
 				esc_html__( 'License key', 'tarkva-expiry-tracking-and-discount-engine' ), esc_html( WCDE_Pro::mask( $key ) ),
 				esc_html__( 'Status', 'tarkva-expiry-tracking-and-discount-engine' ), esc_html( $status ?: __( 'unknown', 'tarkva-expiry-tracking-and-discount-engine' ) ),
 				esc_html__( 'Last checked', 'tarkva-expiry-tracking-and-discount-engine' ), esc_html( $checked ?: __( 'never', 'tarkva-expiry-tracking-and-discount-engine' ) ) );
-			echo '<p><button class="button">' . esc_html__( 'Deactivate', 'tarkva-expiry-tracking-and-discount-engine' ) . '</button></p></form>';
+			echo '<div class="wcde-card-actions"><button class="button">' . esc_html__( 'Deactivate', 'tarkva-expiry-tracking-and-discount-engine' ) . '</button></div></form>';
 		}
+		$this->card_close();
 
-		echo '<hr style="margin:24px 0"><h3>' . esc_html__( 'What Pro adds', 'tarkva-expiry-tracking-and-discount-engine' ) . '</h3><ul style="list-style:disc;margin-left:20px;max-width:640px">';
-		foreach ( WCDE_Pro::features() as $feat ) { echo '<li style="margin:4px 0">' . wp_kses_post( $feat ) . '</li>'; }
+		$this->card_open( __( 'What Pro adds', 'tarkva-expiry-tracking-and-discount-engine' ), '', '', 'wcde-card-pro' );
+		echo '<ul class="wcde-teaser-list">';
+		foreach ( WCDE_Pro::features() as $feat ) { echo '<li>' . wp_kses_post( $feat ) . '</li>'; }
 		echo '</ul>';
 		// Only when there's genuinely no license on file — someone with an expired/invalid key or a
 		// valid key but the Pro plugin not yet installed has already bought; "Get Pro" would be a
@@ -579,13 +632,16 @@ class WCDE_Admin_UI {
 		if ( '' === $key ) {
 			printf( '<p><a class="button button-primary" href="%s" target="_blank" rel="noopener">%s</a></p>', esc_url( WCDE_Pro::pro_page_url() ), esc_html__( 'Get Pro', 'tarkva-expiry-tracking-and-discount-engine' ) );
 		}
+		$this->card_close();
 
-		echo '<hr style="margin:24px 0"><h3>' . esc_html__( 'Support', 'tarkva-expiry-tracking-and-discount-engine' ) . '</h3>';
+		$this->card_open( __( 'Support', 'tarkva-expiry-tracking-and-discount-engine' ) );
 		echo '<p style="max-width:640px">' . esc_html__( 'Questions, bug reports, or anything else -- reach us directly:', 'tarkva-expiry-tracking-and-discount-engine' ) . '</p>';
 		printf( '<p><a class="button" href="%s" target="_blank" rel="noopener">%s</a></p>', esc_url( 'https://tarkva.com/contact/' ), esc_html__( 'Contact form', 'tarkva-expiry-tracking-and-discount-engine' ) );
+		$this->card_close();
 
-		echo '<hr style="margin:24px 0"><h3>' . esc_html__( 'Reviews', 'tarkva-expiry-tracking-and-discount-engine' ) . '</h3>';
+		$this->card_open( __( 'Reviews', 'tarkva-expiry-tracking-and-discount-engine' ) );
 		WCDE_Review_Request::inline_prompt();
+		$this->card_close();
 	}
 
 	/* ---- Actions ---- */
@@ -593,19 +649,20 @@ class WCDE_Admin_UI {
 		$current = get_option( 'wcde_cron_schedule', 'daily' );
 		$next    = wp_next_scheduled( 'wcde_cron_reconcile' );
 		$last    = get_option( 'wcde_last_cron', '' );
-		echo '<h3>' . esc_html__( 'Automatic schedule', 'tarkva-expiry-tracking-and-discount-engine' ) . '</h3>';
-		echo '<p class="description" style="margin:-6px 0 12px">' . esc_html__( 'Periodically recalculates and applies discounts based on configured rules.', 'tarkva-expiry-tracking-and-discount-engine' ) . '</p>';
+		$this->card_open( __( 'Automatic schedule', 'tarkva-expiry-tracking-and-discount-engine' ), '', __( 'Periodically recalculates and applies discounts based on configured rules.', 'tarkva-expiry-tracking-and-discount-engine' ) );
 		$this->form_open( 'save_schedule' );
-		echo '<select name="cron_schedule">';
+		echo '<div class="wcde-form-actions" style="margin:16px 0 0"><select name="cron_schedule">';
 		foreach ( WCDE_Automation::schedules() as $val => $lbl ) { printf( '<option value="%s"%s>%s</option>', esc_attr( $val ), selected( $current, $val, false ), esc_html( $lbl ) ); }
-		echo '</select> <button class="button">' . esc_html__( 'Save schedule', 'tarkva-expiry-tracking-and-discount-engine' ) . '</button>';
+		echo '</select> <button class="button">' . esc_html__( 'Save schedule', 'tarkva-expiry-tracking-and-discount-engine' ) . '</button></div>';
 		echo '<p class="description">' . esc_html__( 'Next run:', 'tarkva-expiry-tracking-and-discount-engine' ) . ' ' . ( $next ? esc_html( get_date_from_gmt( gmdate( 'Y-m-d H:i:s', $next ), 'Y-m-d H:i' ) ) : esc_html__( 'not scheduled', 'tarkva-expiry-tracking-and-discount-engine' ) )
 			. ( $last ? ' &middot; ' . esc_html__( 'Last run:', 'tarkva-expiry-tracking-and-discount-engine' ) . ' ' . esc_html( $last ) : '' )
 			. '</p></form>';
+		$this->card_close();
 
 		$p = $this->e()->apply_reconcile( '', 2000, false );
+		$this->card_open( __( 'Pending changes', 'tarkva-expiry-tracking-and-discount-engine' ) );
 		/* translators: 1: number of pending changes, 2: number of protected manual sales */
-		echo '<h3>' . esc_html__( 'Pending changes', 'tarkva-expiry-tracking-and-discount-engine' ) . '</h3><p>' . esc_html( sprintf(
+		echo '<p>' . esc_html( sprintf(
 			/* translators: 1: number of pending changes, 2: number of manual sales protected */
 			__( '%1$d change(s) pending, %2$d manual sale(s) protected.', 'tarkva-expiry-tracking-and-discount-engine' ), count( $p['changes'] ), $p['manual']
 		) ) . '</p>';
@@ -626,31 +683,30 @@ class WCDE_Admin_UI {
 			}
 			echo '</tbody></table>';
 		}
-		echo '<p style="margin-top:16px">';
-		echo '<span style="display:inline-block;margin-right:10px">';
+		echo '<div class="wcde-card-actions">';
 		$this->form_wrap_inline( 'apply', __( 'Apply now', 'tarkva-expiry-tracking-and-discount-engine' ), 'button-primary', __( 'Apply all pending discount changes now?', 'tarkva-expiry-tracking-and-discount-engine' ) );
-		echo '</span>';
 		$this->form_wrap_inline( 'clear', __( 'Clear all managed discounts', 'tarkva-expiry-tracking-and-discount-engine' ), 'button', __( 'Remove ALL discounts this engine manages? This cannot be undone.', 'tarkva-expiry-tracking-and-discount-engine' ) );
-		echo '</p>';
+		echo '</div>';
+		$this->card_close();
 		$this->render_backups();
 		$this->render_csv_export();
 		$this->render_uninstall_mode();
 	}
 
 	private function render_csv_export() {
-		echo '<hr style="margin:28px 0"><h3>' . esc_html__( 'CSV import / export', 'tarkva-expiry-tracking-and-discount-engine' ) . '</h3>';
-		echo '<p class="description" style="margin:-6px 0 12px">' . esc_html__( 'Download every tracked product\'s expiry type and batches as a CSV file — one row per batch, identified by SKU or product ID (whichever you use). Useful as a spreadsheet-friendly backup, or as the starting template for a bulk CSV import.', 'tarkva-expiry-tracking-and-discount-engine' ) . '</p>';
+		$this->card_open( __( 'CSV import / export', 'tarkva-expiry-tracking-and-discount-engine' ), '', __( 'Download every tracked product\'s expiry type and batches as a CSV file — one row per batch, identified by SKU or product ID (whichever you use). Useful as a spreadsheet-friendly backup, or as the starting template for a bulk CSV import.', 'tarkva-expiry-tracking-and-discount-engine' ) );
 		$this->form_open( 'csv_export' );
 		echo '<p><button class="button button-secondary">' . esc_html__( 'Download CSV', 'tarkva-expiry-tracking-and-discount-engine' ) . '</button></p></form>';
 
-		echo '<h3 style="margin-top:24px">' . esc_html__( 'CSV import', 'tarkva-expiry-tracking-and-discount-engine' ) . wp_kses( WCDE_Pro::badge(), wcde_ui_allowed_html() ) . '</h3>';
-		echo '<p class="description" style="margin:-6px 0 12px">' . esc_html__( 'Upload a CSV to bulk-update batch and expiry data — each row can identify its product by SKU or by product ID.', 'tarkva-expiry-tracking-and-discount-engine' ) . '</p>';
+		echo '<h3 class="wcde-subhead">' . esc_html__( 'CSV import', 'tarkva-expiry-tracking-and-discount-engine' ) . wp_kses( WCDE_Pro::badge(), wcde_ui_allowed_html() ) . '</h3>';
+		echo '<p class="description">' . esc_html__( 'Upload a CSV to bulk-update batch and expiry data — each row can identify its product by SKU or by product ID.', 'tarkva-expiry-tracking-and-discount-engine' ) . '</p>';
 		if ( wcde_is_pro() ) {
 			// EXTENSION POINT (Pro): the actual upload form + result report render here.
 			do_action( 'wcde_after_csv_export_ui' );
 		} else {
 			$this->render_csv_import_locked();
 		}
+		$this->card_close();
 	}
 
 	/** Shown instead of a working form when Pro isn't active — same shape as the real one, disabled. */
@@ -662,7 +718,7 @@ class WCDE_Admin_UI {
 		);
 	}
 	private function form_wrap_inline( $do, $label, $class, $confirm ) {
-		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" style="display:inline-block" onsubmit="return confirm(' . "'" . esc_js( $confirm ) . "'" . ');">';
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" style="display:inline-block;margin:0" onsubmit="return confirm(' . "'" . esc_js( $confirm ) . "'" . ');">';
 		wp_nonce_field( 'wcde_admin_save' );
 		echo '<input type="hidden" name="action" value="wcde_admin_save"><input type="hidden" name="do" value="' . esc_attr( $do ) . '">';
 		echo '<button class="button ' . esc_attr( $class ) . '">' . esc_html( $label ) . '</button></form>';
@@ -672,6 +728,7 @@ class WCDE_Admin_UI {
 	private function render_engine() {
 		$s = $this->e()->settings();
 		$this->form_open( 'save_engine' );
+		$this->card_open( __( 'General', 'tarkva-expiry-tracking-and-discount-engine' ) );
 		echo '<table class="form-table"><tbody>';
 		printf( '<tr><th>%s</th><td><input type="number" name="bb_grace" value="%d"> %s</td></tr>', wp_kses( $this->heading( __( 'Best-before: sellable days offset', 'tarkva-expiry-tracking-and-discount-engine' ), __( 'Sellable cutoff relative to the printed date. Positive = after the date.', 'tarkva-expiry-tracking-and-discount-engine' ) ), wcde_ui_allowed_html() ), (int) $s['bb_grace'], esc_html__( 'days', 'tarkva-expiry-tracking-and-discount-engine' ) );
 		printf( '<tr><th>%s</th><td><input type="number" name="ub_grace" value="%d"> %s</td></tr>', wp_kses( $this->heading( __( 'Use-by: sellable days offset', 'tarkva-expiry-tracking-and-discount-engine' ), __( 'Sellable cutoff relative to the printed date. Negative = before the date.', 'tarkva-expiry-tracking-and-discount-engine' ) ), wcde_ui_allowed_html() ), (int) $s['ub_grace'], esc_html__( 'days', 'tarkva-expiry-tracking-and-discount-engine' ) );
@@ -715,7 +772,7 @@ class WCDE_Admin_UI {
 			esc_html__( 'Looks up the product\'s categories and clears cache on those pages too.', 'tarkva-expiry-tracking-and-discount-engine' ),
 			checked( ! empty( $s['cloudflare_enabled'] ), true, false ), esc_attr( $cc_dis ), esc_html__( 'Also purge Cloudflare', 'tarkva-expiry-tracking-and-discount-engine' ),
 			/* translators: %s: URL of Cloudflare's own API-token guide */
-			wp_kses( sprintf( __( 'For stores behind Cloudflare. Create a token scoped to Zone &rarr; Cache Purge, then paste it below with your Zone ID. <a href="%s" target="_blank" rel="noopener">Cloudflare\'s own guide &rarr;</a>', 'tarkva-expiry-tracking-and-discount-engine' ), 'https://developers.cloudflare.com/fundamentals/api/get-started/create-token/' ), wcde_notice_allowed_html() ),
+			wp_kses( sprintf( __( 'For stores behind Cloudflare. Create a token scoped to Zone &rarr; Cache Purge, then paste it below with your Zone ID. <a href="%s" target="_blank" rel="noopener">Cloudflare\'s own guide &rarr;</a>', 'tarkva-expiry-tracking-and-discount-engine' ), 'https://developers.cloudflare.com/fundamentals/api/get-started/create-token/' ), wcde_notice_allowed_html() ), // phpcs:ignore PluginCheck.CodeAnalysis.Offloading.OffloadedContent -- a documentation link the admin clicks; nothing is loaded from this host.
 			! empty( $s['cloudflare_enabled'] ) ? '' : 'display:none',
 			esc_html__( 'API token', 'tarkva-expiry-tracking-and-discount-engine' ),
 			esc_attr( '' !== ( $s['cloudflare_api_token'] ?? '' ) ? __( 'Leave blank to keep the current token', 'tarkva-expiry-tracking-and-discount-engine' ) : __( 'Paste your scoped Cloudflare API token', 'tarkva-expiry-tracking-and-discount-engine' ) ), esc_attr( $cc_dis ),
@@ -740,6 +797,7 @@ class WCDE_Admin_UI {
 			esc_html__( 'Used by the profit-margin figures in Reporting.', 'tarkva-expiry-tracking-and-discount-engine' )
 		);
 		echo '</tbody></table>';
+		$this->card_close();
 		if ( wcde_is_pro() ) {
 			wp_register_script( 'wcde-cache-clear-toggle', false, array(), WCDE_VERSION, true );
 			wp_enqueue_script( 'wcde-cache-clear-toggle' );
@@ -767,7 +825,7 @@ class WCDE_Admin_UI {
 		foreach ( array( 'tiers_ub' => __( 'Use-by discount tiers', 'tarkva-expiry-tracking-and-discount-engine' ), 'tiers_bb' => __( 'Best-before discount tiers', 'tarkva-expiry-tracking-and-discount-engine' ) ) as $key => $label ) {
 			$t = $s[ $key ]; ksort( $t );
 
-			echo '<h3>' . wp_kses( $this->heading( $label, __( 'Days left = days until the sellable deadline. When days-left drops to or below a threshold, that discount % applies.', 'tarkva-expiry-tracking-and-discount-engine' ) ), wcde_ui_allowed_html() ) . '</h3>';
+			echo '<section class="wcde-card"><h2>' . wp_kses( $this->heading( $label, __( 'Days left = days until the sellable deadline. When days-left drops to or below a threshold, that discount % applies.', 'tarkva-expiry-tracking-and-discount-engine' ) ), wcde_ui_allowed_html() ) . '</h2>';
 			echo '<table class="widefat wcde-tier-table" data-key="' . esc_attr( $key ) . '" style="max-width:460px"><thead><tr><th>' . esc_html__( 'Days left &le;', 'tarkva-expiry-tracking-and-discount-engine' ) . '</th><th>' . esc_html__( 'Discount %', 'tarkva-expiry-tracking-and-discount-engine' ) . '</th><th></th></tr></thead><tbody>';
 			foreach ( $t as $days => $pct ) { $this->tier_row( $key, $days, $pct ); }
 			echo '</tbody></table>';
@@ -775,10 +833,11 @@ class WCDE_Admin_UI {
 				'<p><button type="button" class="button wcde-add-row" data-key="%s">%s</button></p>',
 				esc_attr( $key ), esc_html__( '+ Add tier', 'tarkva-expiry-tracking-and-discount-engine' )
 			);
+			$this->card_close();
 		}
 		$this->render_velocity_section( $s );
 		$this->render_exclusions( $s );
-		echo '<p style="margin-top:16px"><button class="button button-primary">' . esc_html__( 'Save engine settings', 'tarkva-expiry-tracking-and-discount-engine' ) . '</button></p></form>';
+		echo '<div class="wcde-form-actions"><button class="button button-primary button-large">' . esc_html__( 'Save engine settings', 'tarkva-expiry-tracking-and-discount-engine' ) . '</button></div></form>';
 		$this->tier_js();
 	}
 
@@ -789,8 +848,7 @@ class WCDE_Admin_UI {
 	 * active but the enable toggle is off.
 	 */
 	private function render_velocity_section( $s ) {
-		echo '<hr style="margin:28px 0"><h3>' . esc_html__( 'Stock &amp; Velocity', 'tarkva-expiry-tracking-and-discount-engine' ) . wp_kses( WCDE_Pro::badge(), wcde_ui_allowed_html() ) . '</h3>';
-		echo '<p class="description" style="margin:-6px 0 12px">' . esc_html__( 'Adjusts pricing based on how a product\'s stock compares to its sales pace, on top of the plain date-based tiers above. Off: only the date tiers apply.', 'tarkva-expiry-tracking-and-discount-engine' ) . '</p>';
+		$this->card_open( __( 'Stock &amp; Velocity', 'tarkva-expiry-tracking-and-discount-engine' ), WCDE_Pro::badge(), __( 'Adjusts pricing based on how a product\'s stock compares to its sales pace, on top of the plain date-based tiers above. Off: only the date tiers apply.', 'tarkva-expiry-tracking-and-discount-engine' ) );
 		$pro = wcde_is_pro(); $dis = $pro ? '' : ' disabled';
 		echo '<table class="form-table"><tbody>';
 		printf( '<tr><th>%s</th><td><label><input type="checkbox" name="velocity_enabled" value="1" %s%s> %s</label></td></tr>',
@@ -824,6 +882,7 @@ class WCDE_Admin_UI {
 		printf( '<tr class="wcde-velocity-body wcde-velocity-mode-percent"><th>%s</th><td><input type="number" name="velocity_ceiling_pct" value="%d" min="0" max="100"%s> %%<p class="description">%s</p></td></tr>',
 			wp_kses( $this->heading( __( 'Maximum total discount', 'tarkva-expiry-tracking-and-discount-engine' ), __( 'An upper bound on the final discount percentage.', 'tarkva-expiry-tracking-and-discount-engine' ) ), wcde_ui_allowed_html() ), (int) $s['velocity_ceiling_pct'], esc_attr( $dis ), esc_html__( 'Never goes above this. 0 = no maximum.', 'tarkva-expiry-tracking-and-discount-engine' ) );
 		echo '</tbody></table>';
+		$this->card_close();
 		$is_pro_js = wcde_is_pro() ? 'true' : 'false';
 		wp_register_script( 'wcde-velocity-toggle', false, array(), WCDE_VERSION, true );
 		wp_enqueue_script( 'wcde-velocity-toggle' );
@@ -867,8 +926,7 @@ class WCDE_Admin_UI {
 		$excluded_products   = array_map( 'intval', (array) ( $s['excluded_products'] ?? array() ) );
 		$excluded_categories = array_map( 'intval', (array) ( $s['excluded_categories'] ?? array() ) );
 
-		echo '<hr style="margin:28px 0"><h3>' . esc_html__( 'Excluded from management', 'tarkva-expiry-tracking-and-discount-engine' ) . '</h3>';
-		echo '<p class="description" style="margin:-6px 0 12px">' . esc_html__( 'Products or categories listed here are skipped by the discount engine entirely — no automatic pricing, ever, regardless of batches or stock.', 'tarkva-expiry-tracking-and-discount-engine' ) . '</p>';
+		$this->card_open( __( 'Excluded from management', 'tarkva-expiry-tracking-and-discount-engine' ), '', __( 'Products or categories listed here are skipped by the discount engine entirely — no automatic pricing, ever, regardless of batches or stock.', 'tarkva-expiry-tracking-and-discount-engine' ) );
 
 		$initial = array();
 		foreach ( $excluded_products as $pid_ex ) {
@@ -883,8 +941,9 @@ class WCDE_Admin_UI {
 		echo '<div id="wcde-exclusions" style="max-width:460px">';
 		printf( '<input type="text" id="wcde-exclusion-search" class="regular-text" placeholder="%s" autocomplete="off">', esc_attr__( 'Search products or categories to exclude…', 'tarkva-expiry-tracking-and-discount-engine' ) );
 		echo '<div id="wcde-exclusion-results" style="position:relative"></div>';
-		echo '<div id="wcde-exclusion-pills" style="max-height:160px;overflow-y:auto;border:1px solid #dcdcde;padding:8px;margin-top:8px;border-radius:4px;min-height:20px;"></div>';
+		echo '<div id="wcde-exclusion-pills" style="max-height:160px;overflow-y:auto;border:1px solid #c3c4c7;padding:8px;margin-top:8px;border-radius:6px;min-height:20px;"></div>';
 		echo '</div>';
+		$this->card_close();
 		$initial         = $initial ? $initial : array();
 		$exclusion_nonce = wp_create_nonce( 'wcde_exclusion_search' );
 		wp_register_script( 'wcde-exclusions', false, array(), WCDE_VERSION, true );
@@ -962,8 +1021,7 @@ class WCDE_Admin_UI {
 
 	private function render_uninstall_mode() {
 		$mode = get_option( 'wcde_uninstall_mode', 'keep_all' );
-		echo '<hr style="margin:28px 0"><h3>' . esc_html__( 'Uninstall behavior', 'tarkva-expiry-tracking-and-discount-engine' ) . '</h3>';
-		echo '<p class="description" style="margin:-6px 0 12px">' . esc_html__( 'Choose what happens to your data if this plugin is ever deleted (not deactivated) from the Plugins screen. Deactivating never touches your data &mdash; this only applies to a full delete.', 'tarkva-expiry-tracking-and-discount-engine' ) . '</p>';
+		$this->card_open( __( 'Uninstall behavior', 'tarkva-expiry-tracking-and-discount-engine' ), '', __( 'Choose what happens to your data if this plugin is ever deleted (not deactivated) from the Plugins screen. Deactivating never touches your data &mdash; this only applies to a full delete.', 'tarkva-expiry-tracking-and-discount-engine' ) );
 		$this->form_open( 'save_uninstall_mode' );
 		$options = array(
 			'keep_all'      => array( __( 'Keep everything (default)', 'tarkva-expiry-tracking-and-discount-engine' ), __( 'Deleting the plugin touches nothing. Safe if you might reinstall later.', 'tarkva-expiry-tracking-and-discount-engine' ) ),
@@ -979,12 +1037,12 @@ class WCDE_Admin_UI {
 			);
 		}
 		echo '</td></tr></tbody></table>';
-		echo '<p><button class="button button-primary">' . esc_html__( 'Save', 'tarkva-expiry-tracking-and-discount-engine' ) . '</button></p></form>';
+		echo '<div class="wcde-card-actions"><button class="button button-primary">' . esc_html__( 'Save', 'tarkva-expiry-tracking-and-discount-engine' ) . '</button></div></form>';
+		$this->card_close();
 	}
 
 	private function render_backups() {
-		echo '<hr style="margin:28px 0"><h3>' . esc_html__( 'Backups', 'tarkva-expiry-tracking-and-discount-engine' ) . '</h3>';
-		echo '<p class="description" style="margin:-6px 0 12px">' . esc_html__( 'Snapshot the current expiry type, batches and stock for every tracked product. If data ever drifts you can restore a snapshot &mdash; optionally recalculating stock from sales made since it was taken.', 'tarkva-expiry-tracking-and-discount-engine' ) . '</p>';
+		$this->card_open( __( 'Backups', 'tarkva-expiry-tracking-and-discount-engine' ), '', __( 'Snapshot the current expiry type, batches and stock for every tracked product. If data ever drifts you can restore a snapshot &mdash; optionally recalculating stock from sales made since it was taken.', 'tarkva-expiry-tracking-and-discount-engine' ) );
 
 		$this->form_open( 'backup_create' );
 		echo '<p><button class="button button-secondary">' . esc_html__( 'Create backup now', 'tarkva-expiry-tracking-and-discount-engine' ) . '</button></p></form>';
@@ -993,6 +1051,7 @@ class WCDE_Admin_UI {
 		if ( ! $backups ) {
 			echo '<p>' . esc_html__( 'No backups yet.', 'tarkva-expiry-tracking-and-discount-engine' ) . '</p>';
 			$this->render_after_backups_ui();
+			$this->card_close();
 			return;
 		}
 
@@ -1022,12 +1081,13 @@ class WCDE_Admin_UI {
 			wp_nonce_field( 'wcde_admin_save' );
 			echo '<input type="hidden" name="action" value="wcde_admin_save"><input type="hidden" name="do" value="backup_delete">';
 			printf( '<input type="hidden" name="backup_file" value="%s">', esc_attr( $b['name'] ) );
-			echo '<button class="button-link" style="color:#b32d2e">' . esc_html__( 'Delete', 'tarkva-expiry-tracking-and-discount-engine' ) . '</button></form>';
+			echo '<button class="button-link" style="color:#d03b3b">' . esc_html__( 'Delete', 'tarkva-expiry-tracking-and-discount-engine' ) . '</button></form>';
 
 			echo '</td></tr>';
 		}
 		echo '</tbody></table>';
 		$this->render_after_backups_ui();
+		$this->card_close();
 	}
 
 	/**
@@ -1106,7 +1166,7 @@ class WCDE_Admin_UI {
 		$d = WCDE_Expiry_Display::settings();
 		$this->form_open( 'save_display' );
 
-		echo '<h3>' . esc_html__( 'Product-page expiry date', 'tarkva-expiry-tracking-and-discount-engine' ) . '</h3>';
+		$this->card_open( __( 'Product-page expiry date', 'tarkva-expiry-tracking-and-discount-engine' ) );
 		echo '<table class="form-table"><tbody>';
 		printf( '<tr><th>%s</th><td><label><input type="checkbox" name="disp_enabled" value="1" %s> %s</label></td></tr>', esc_html__( 'Show expiry date on product page', 'tarkva-expiry-tracking-and-discount-engine' ), checked( ! empty( $d['enabled'] ), true, false ), esc_html__( 'Enabled', 'tarkva-expiry-tracking-and-discount-engine' ) );
 		$dpos = array( 'after_title' => __( 'After product title', 'tarkva-expiry-tracking-and-discount-engine' ), 'after_price' => __( 'After price', 'tarkva-expiry-tracking-and-discount-engine' ), 'before_cart_form' => __( 'Before add-to-cart (default)', 'tarkva-expiry-tracking-and-discount-engine' ), 'after_cart_form' => __( 'After add-to-cart button', 'tarkva-expiry-tracking-and-discount-engine' ), 'before_meta' => __( 'Before product meta', 'tarkva-expiry-tracking-and-discount-engine' ) );
@@ -1125,11 +1185,11 @@ class WCDE_Admin_UI {
 			);
 		}
 		echo '</tbody></table>';
+		$this->card_close();
 
-		echo '<hr style="margin:24px 0"><h3>' . esc_html__( 'Discount notices', 'tarkva-expiry-tracking-and-discount-engine' ) . '</h3>';
-		echo '<p class="description" style="margin:-6px 0 10px">' . esc_html__( 'Messages shown on discounted products. All are optional &mdash; leave a field empty to hide it.', 'tarkva-expiry-tracking-and-discount-engine' ) . '</p>';
+		$this->card_open( __( 'Discount notices', 'tarkva-expiry-tracking-and-discount-engine' ), '', __( 'Messages shown on discounted products. All are optional &mdash; leave a field empty to hide it.', 'tarkva-expiry-tracking-and-discount-engine' ) );
 
-		echo '<h4 style="margin:28px 0 6px;padding-bottom:6px;font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:#1d2327;border-bottom:1px solid #dcdcde">' . esc_html__( 'Notice text', 'tarkva-expiry-tracking-and-discount-engine' ) . '</h4>';
+		echo '<h3 class="wcde-subhead">' . esc_html__( 'Notice text', 'tarkva-expiry-tracking-and-discount-engine' ) . '</h3>';
 		echo '<table class="form-table"><tbody>';
 		echo '<tr><th>' . wp_kses( $this->heading( __( 'Best-before notice', 'tarkva-expiry-tracking-and-discount-engine' ), __( 'Shown on discounted best-before products. Colors below set the notice text and its optional background.', 'tarkva-expiry-tracking-and-discount-engine' ) ), wcde_ui_allowed_html() ) . '</th><td>';
 		printf( '<input type="text" name="notice_bb" value="%s" class="regular-text" placeholder="%s"%s>', esc_attr( $s['notice_bb'] ), esc_attr__( 'Discounted due to best-before date approaching', 'tarkva-expiry-tracking-and-discount-engine' ), '' );
@@ -1143,7 +1203,7 @@ class WCDE_Admin_UI {
 		printf( '<tr><th>%s</th><td><input type="number" name="notice_ub_days" value="%d" min="0"> %s<p class="description">%s</p></td></tr>', wp_kses( $this->heading( __( 'Show use-by notice within', 'tarkva-expiry-tracking-and-discount-engine' ), __( 'Days-left is measured to the sellable deadline (printed date + grace), matching the pricing logic. 0 = always while discounted. Controlled separately from the best-before notice above.', 'tarkva-expiry-tracking-and-discount-engine' ) ), wcde_ui_allowed_html() ), (int) ( $s['notice_ub_days'] ?? 0 ), esc_html__( 'days', 'tarkva-expiry-tracking-and-discount-engine' ), esc_html__( 'Only show the use-by notice once the product is within this many days of its sellable deadline (the printed date plus/minus the grace offset). 0 = show whenever discounted.', 'tarkva-expiry-tracking-and-discount-engine' ) );
 		echo '</tbody></table>';
 
-		echo '<h4 style="margin:28px 0 6px;padding-bottom:6px;font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:#1d2327;border-bottom:1px solid #dcdcde">' . esc_html__( 'Placement', 'tarkva-expiry-tracking-and-discount-engine' ) . '</h4>';
+		echo '<h3 class="wcde-subhead">' . esc_html__( 'Placement', 'tarkva-expiry-tracking-and-discount-engine' ) . '</h3>';
 		echo '<table class="form-table"><tbody>';
 		$positions = array( 'after_title' => __( 'After product title', 'tarkva-expiry-tracking-and-discount-engine' ), 'after_price' => __( 'After price', 'tarkva-expiry-tracking-and-discount-engine' ), 'before_cart_form' => __( 'Before add-to-cart (default)', 'tarkva-expiry-tracking-and-discount-engine' ), 'after_cart_form' => __( 'After add-to-cart button', 'tarkva-expiry-tracking-and-discount-engine' ), 'before_meta' => __( 'Before product meta', 'tarkva-expiry-tracking-and-discount-engine' ) );
 		echo '<tr><th>' . wp_kses( $this->heading( __( 'Notice position', 'tarkva-expiry-tracking-and-discount-engine' ), __( 'Where the product-page notice appears.', 'tarkva-expiry-tracking-and-discount-engine' ) ), wcde_ui_allowed_html() ) . '</th><td><select name="notice_position">';
@@ -1155,7 +1215,8 @@ class WCDE_Admin_UI {
 		echo '</select></td></tr>';
 		echo '</tbody></table>';
 
-		echo '<h4 style="margin:28px 0 6px;padding-bottom:6px;font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:#1d2327;border-bottom:1px solid #dcdcde">' . esc_html__( 'Quantity shown', 'tarkva-expiry-tracking-and-discount-engine' ) . wp_kses( WCDE_Pro::badge(), wcde_ui_allowed_html() ) . '</h4>';
+		$this->card_close();
+		$this->card_open( __( 'Quantity shown', 'tarkva-expiry-tracking-and-discount-engine' ), WCDE_Pro::badge() );
 		echo '<table class="form-table"><tbody>';
 		printf( '<tr><th>%s</th><td><label><input type="checkbox" name="notice_show_qty" value="1" %s%s> %s</label></td></tr>', wp_kses( $this->heading( __( 'Show discounted quantity', 'tarkva-expiry-tracking-and-discount-engine' ), __( 'Adds the at-risk quantity after the notice.', 'tarkva-expiry-tracking-and-discount-engine' ) ), wcde_ui_allowed_html() ), checked( ! empty( $s['notice_show_qty'] ), true, false ), ( wcde_is_pro() ? '' : ' disabled' ), esc_html__( 'Append the discounted quantity to the notice', 'tarkva-expiry-tracking-and-discount-engine' ) );
 		/* translators: 1: field label, 2: current value, 3: placeholder text, 4: disabled attribute when unlicensed, 5: field description */
@@ -1163,7 +1224,8 @@ class WCDE_Admin_UI {
 		printf( '<tr><th>%s</th><td><label><input type="checkbox" name="qty_newline" value="1" %s%s> %s</label></td></tr>', wp_kses( $this->heading( __( 'Quantity line break', 'tarkva-expiry-tracking-and-discount-engine' ), __( 'On: own line. Off: inline after the text.', 'tarkva-expiry-tracking-and-discount-engine' ) ), wcde_ui_allowed_html() ), checked( ! empty( $s['qty_newline'] ), true, false ), ( wcde_is_pro() ? '' : ' disabled' ), esc_html__( 'Put the quantity on its own line', 'tarkva-expiry-tracking-and-discount-engine' ) );
 		echo '</tbody></table>';
 
-		echo '<h4 style="margin:28px 0 6px;padding-bottom:6px;font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:#1d2327;border-bottom:1px solid #dcdcde">' . esc_html__( 'Other notices', 'tarkva-expiry-tracking-and-discount-engine' ) . wp_kses( WCDE_Pro::badge(), wcde_ui_allowed_html() ) . '</h4>';
+		$this->card_close();
+		$this->card_open( __( 'Other notices', 'tarkva-expiry-tracking-and-discount-engine' ), WCDE_Pro::badge() );
 		echo '<table class="form-table"><tbody>';
 		/* translators: 1: field label, 2: current value, 3: placeholder text, 4: disabled attribute when unlicensed, 5: colour value, 6: disabled attribute, 7: field description */
 		echo '<tr><th>' . wp_kses( $this->heading( __( 'Cart-page reminder', 'tarkva-expiry-tracking-and-discount-engine' ), __( 'Short reminder next to the discounted cart line.', 'tarkva-expiry-tracking-and-discount-engine' ) ), wcde_ui_allowed_html() ) . '</th><td>';
@@ -1173,14 +1235,17 @@ class WCDE_Admin_UI {
 		echo '</td></tr>';
 		/* translators: 1: field label, 2: current value, 3: placeholder text, 4: disabled attribute when unlicensed, 5: colour value, 6: disabled attribute, 7: field description */
 		echo '<tr><th>' . wp_kses( $this->heading( __( 'General discount notice', 'tarkva-expiry-tracking-and-discount-engine' ), __( 'Fallback wording for when the discount is active but the expiry-urgency message isn\'t yet the prominent reason for it.', 'tarkva-expiry-tracking-and-discount-engine' ) ), wcde_ui_allowed_html() ) . '</th><td>';
+		/* translators: %d is shown as typed: the shop owner puts it where the discounted quantity should appear. */
 		printf( '<input type="text" name="notice_general" value="%s" class="regular-text" placeholder="%s"%s>', esc_attr( $s['notice_general'] ), esc_attr__( 'Discounted stock: %d', 'tarkva-expiry-tracking-and-discount-engine' ), ( wcde_is_pro() ? '' : ' disabled' ) );
 		$this->notice_colors( $s, 'notice_general', ( wcde_is_pro() ? '' : ' disabled' ) );
+		/* translators: %d is shown as typed: it names the placeholder the shop owner uses for the quantity. */
 		printf( '<p class="description">%s</p>', esc_html__( 'Shown when discounted but not showing the regular notice yet. %d = quantity, empty = off.', 'tarkva-expiry-tracking-and-discount-engine' ) );
 		echo '</td></tr>';
 		printf( '<tr><th>%s</th><td><label><input type="checkbox" name="general_multibatch" value="1" %s%s> %s</label><p class="description">%s</p></td></tr>', wp_kses( $this->heading( __( 'General notice toggle', 'tarkva-expiry-tracking-and-discount-engine' ), __( 'Restricts the general discount notice above to only when a price split is actually possible.', 'tarkva-expiry-tracking-and-discount-engine' ) ), wcde_ui_allowed_html() ), checked( ! empty( $s['general_multibatch'] ), true, false ), ( wcde_is_pro() ? '' : ' disabled' ), esc_html__( 'Only show when multiple batches are in stock', 'tarkva-expiry-tracking-and-discount-engine' ), esc_html__( 'Only apply the notice above when multiple batches are in stock. Can be useful for showing the amount of stock that is discounted.', 'tarkva-expiry-tracking-and-discount-engine' ) );
 		echo '</tbody></table>';
 
-		echo '<h4 style="margin:28px 0 6px;padding-bottom:6px;font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:#1d2327;border-bottom:1px solid #dcdcde">' . esc_html__( 'Discount timer', 'tarkva-expiry-tracking-and-discount-engine' ) . wp_kses( WCDE_Pro::badge(), wcde_ui_allowed_html() ) . '</h4>';
+		$this->card_close();
+		$this->card_open( __( 'Discount timer', 'tarkva-expiry-tracking-and-discount-engine' ), WCDE_Pro::badge() );
 		echo '<table class="form-table"><tbody>';
 		$dt_dis = wcde_is_pro() ? '' : ' disabled';
 		printf(
@@ -1204,8 +1269,9 @@ class WCDE_Admin_UI {
 			esc_attr( $s['discount_timer_color'] ?? '#b32d2e' ), esc_attr( $dt_dis )
 		);
 		echo '</tbody></table>';
+		$this->card_close();
 
-		echo '<p style="margin-top:16px"><button class="button button-primary">' . esc_html__( 'Save display settings', 'tarkva-expiry-tracking-and-discount-engine' ) . '</button></p></form>';
+		echo '<div class="wcde-form-actions"><button class="button button-primary button-large">' . esc_html__( 'Save display settings', 'tarkva-expiry-tracking-and-discount-engine' ) . '</button></div></form>';
 	}
 }
 

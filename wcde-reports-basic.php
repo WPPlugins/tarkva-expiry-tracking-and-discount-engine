@@ -562,7 +562,7 @@ class WCDE_Reports_Basic {
 	 * unlicensed — see that method — since a CSV export isn't a marketing surface the way the
 	 * on-screen teaser is.
 	 */
-	public static function build_ranking_rows( $from, $to ) {
+	public static function build_ranking_rows( $from, $to, $filters = array() ) {
 		$engine = isset( $GLOBALS['wcde_engine'] ) ? $GLOBALS['wcde_engine'] : null;
 		$pro = wcde_is_pro();
 
@@ -584,6 +584,8 @@ class WCDE_Reports_Basic {
 			_prime_post_caches( $product_ids, false, true ); // WordPress core: primes the post + postmeta cache
 			WCDE_Batch_Store::warm_batches( $product_ids );
 		}
+		// After the cache priming above, so the per-product category and stock checks read warm caches.
+		$product_ids = self::filter_ranking_products( $product_ids, $filters );
 
 		$wasted_by_pid = self::waste_by_product_in_period( $from, $to );
 		$sold_by_pid   = self::sold_by_product_in_period( $product_ids, $from, $to );
@@ -808,9 +810,105 @@ class WCDE_Reports_Basic {
 		return array( $sort, $dir );
 	}
 
+	/**
+	 * The From/To values for the Custom date form: the custom range itself, or, for a preset, that
+	 * preset's own dates, so opening Custom starts from the period on screen.
+	 *
+	 * @return array{0:string,1:string}
+	 */
+	private static function custom_range_values( $r ) {
+		if ( 'custom' === $r['range'] ) {
+			return array( (string) $r['from_in'], (string) $r['to_in'] );
+		}
+		return array( $r['from'] > 0 ? wp_date( 'Y-m-d', $r['from'] ) : '', wp_date( 'Y-m-d', $r['to'] ? $r['to'] : time() ) );
+	}
+
+	/** The "Custom" segment. Without JavaScript it is a plain link; with it, it shows the date form. */
+	private static function custom_segment( $url, $r ) {
+		$custom = 'custom' === $r['range'];
+		printf(
+			'<a href="%1$s" class="%2$s" data-wcde-custom aria-expanded="%3$s">%4$s</a>',
+			esc_url( $url ),
+			esc_attr( 'wcde-segment' . ( $custom ? ' is-active' : '' ) ),
+			esc_attr( $custom ? 'true' : 'false' ),
+			esc_html__( 'Custom', 'tarkva-expiry-tracking-and-discount-engine' )
+		);
+	}
+
+	/** Opens the Custom date form: hidden until "Custom" is clicked, unless a custom range is on screen. */
+	private static function custom_form_open( $r ) {
+		printf(
+			'<form method="get" action="%1$s" class="wcde-range"%2$s>',
+			esc_url( admin_url( 'edit.php' ) ),
+			esc_attr( 'custom' === $r['range'] ? '' : ' hidden' )
+		);
+	}
+
+	private static function custom_form_fields( $from, $to ) {
+		printf(
+			'<label><span class="screen-reader-text">%1$s</span><input type="date" name="from" value="%2$s" max="%3$s" required></label><span class="wcde-range-dash">&ndash;</span><label><span class="screen-reader-text">%4$s</span><input type="date" name="to" value="%5$s" max="%3$s" required></label><button type="submit" class="button button-primary">%6$s</button>',
+			esc_html__( 'From', 'tarkva-expiry-tracking-and-discount-engine' ),
+			esc_attr( $from ),
+			esc_attr( wp_date( 'Y-m-d' ) ),
+			esc_html__( 'To', 'tarkva-expiry-tracking-and-discount-engine' ),
+			esc_attr( $to ),
+			esc_html__( 'Apply', 'tarkva-expiry-tracking-and-discount-engine' )
+		);
+	}
+
+	/**
+	 * The Rankings category / stock filter of the current request, from GET (the on-screen table) or
+	 * POST (the export buttons, which repeat it as hidden fields). Read-only: it chooses what one
+	 * request shows and is never stored, so it needs no nonce.
+	 *
+	 * @param string $source 'get' or 'post'.
+	 * @return array{cat:int,stock:string}
+	 */
+	public static function ranking_filters_from_request( $source = 'get' ) {
+		// phpcs:disable WordPress.Security.NonceVerification -- read-only view filter, never stored.
+		$in    = 'post' === $source ? $_POST : $_GET;
+		$cat   = isset( $in['rank_cat'] ) ? absint( wp_unslash( $in['rank_cat'] ) ) : 0;
+		$stock = isset( $in['rank_stock'] ) ? sanitize_key( wp_unslash( $in['rank_stock'] ) ) : '';
+		// phpcs:enable WordPress.Security.NonceVerification
+		return array(
+			'cat'   => $cat,
+			'stock' => in_array( $stock, array( 'instock', 'outofstock' ), true ) ? $stock : '',
+		);
+	}
+
+	/**
+	 * Narrows the Rankings product IDs to one product category (its subcategories included) and/or
+	 * a stock state. A variation is matched by its parent product's categories, because WooCommerce
+	 * assigns categories to the parent only.
+	 */
+	private static function filter_ranking_products( array $product_ids, $filters ) {
+		$cat   = (int) ( $filters['cat'] ?? 0 );
+		$stock = (string) ( $filters['stock'] ?? '' );
+		if ( ! $cat && '' === $stock ) { return $product_ids; }
+
+		$cat_ids = array();
+		if ( $cat ) {
+			$children = get_term_children( $cat, 'product_cat' );
+			$cat_ids  = array_merge( array( $cat ), is_wp_error( $children ) ? array() : array_map( 'intval', $children ) );
+		}
+		$kept = array();
+		foreach ( $product_ids as $pid ) {
+			$product = wc_get_product( $pid );
+			if ( ! $product ) { continue; }
+			if ( $cat_ids ) {
+				$owner = $product->is_type( 'variation' ) ? $product->get_parent_id() : $pid;
+				if ( ! array_intersect( $cat_ids, array_map( 'intval', wc_get_product_term_ids( $owner, 'product_cat' ) ) ) ) { continue; }
+			}
+			if ( '' !== $stock && ( 'instock' === $stock ) !== $product->is_in_stock() ) { continue; }
+			$kept[] = $pid;
+		}
+		return $kept;
+	}
+
 	public static function render_rankings_section() {
 		$r = self::requested_range( 'rankings' );
-		$data = self::build_ranking_rows( $r['from'], $r['to'] );
+		$filters = self::ranking_filters_from_request();
+		$data = self::build_ranking_rows( $r['from'], $r['to'], $filters );
 		$columns = $data['columns'];
 		$rows    = $data['rows'];
 		$pro     = $data['pro'];
@@ -819,37 +917,68 @@ class WCDE_Reports_Basic {
 		list( $sort, $dir ) = self::resolved_rank_sort( $columns );
 		$rows = self::sort_ranking_rows( $rows, $sort, $dir );
 
-		echo '<h4 style="margin-top:0">' . esc_html__( 'Rankings', 'tarkva-expiry-tracking-and-discount-engine' ) . '</h4>';
+		echo '<h3 class="wcde-subhead">' . esc_html__( 'Rankings', 'tarkva-expiry-tracking-and-discount-engine' ) . '</h3>';
 		echo '<p class="description">' . esc_html__( 'Compare expiry-tracked products against each other for the period below — click a column to sort.', 'tarkva-expiry-tracking-and-discount-engine' ) . '</p>';
 
 		$base_url = admin_url( 'edit.php?post_type=product&page=wcde' );
-		$range_args = array( 'tab' => 'dashboard', 'subtab' => 'rankings' );
-		echo '<p>';
+		// The category / stock filter rides along on every date-preset and sort link.
+		$filter_args = array_filter( array( 'rank_cat' => $filters['cat'], 'rank_stock' => $filters['stock'] ) );
+		$range_args  = array( 'tab' => 'dashboard', 'subtab' => 'rankings' ) + $filter_args;
+		echo '<div class="wcde-toolbar"><div class="wcde-segments">';
 		foreach ( array( '7' => __( 'Last 7 days', 'tarkva-expiry-tracking-and-discount-engine' ), '30' => __( 'Last 30 days', 'tarkva-expiry-tracking-and-discount-engine' ), '90' => __( 'Last 90 days', 'tarkva-expiry-tracking-and-discount-engine' ), 'all' => __( 'All time', 'tarkva-expiry-tracking-and-discount-engine' ) ) as $val => $lbl ) {
 			$url = add_query_arg( $range_args + array( 'range' => $val ) + self::prefs_nonce_arg(), $base_url );
-			printf( '<a href="%s" class="button %s" style="margin-right:6px">%s</a>', esc_url( $url ), (string) $val === $r['range'] ? 'button-primary' : '', esc_html( $lbl ) );
+			printf( '<a href="%s" class="%s">%s</a>', esc_url( $url ), esc_attr( 'wcde-segment' . ( (string) $val === $r['range'] ? ' is-active' : '' ) ), esc_html( $lbl ) );
 		}
-		echo '</p>';
-		echo '<form method="get" action="' . esc_url( admin_url( 'edit.php' ) ) . '" style="margin:0 0 12px">';
+		list( $custom_from, $custom_to ) = self::custom_range_values( $r );
+		self::custom_segment( add_query_arg( $range_args + array( 'range' => 'custom', 'from' => $custom_from, 'to' => $custom_to ) + self::prefs_nonce_arg(), $base_url ), $r );
+		echo '</div>';
+		self::custom_form_open( $r );
 		echo '<input type="hidden" name="post_type" value="product"><input type="hidden" name="page" value="wcde"><input type="hidden" name="tab" value="dashboard"><input type="hidden" name="subtab" value="rankings"><input type="hidden" name="range" value="custom">';
+		foreach ( $filter_args as $k => $v ) { printf( '<input type="hidden" name="%s" value="%s">', esc_attr( $k ), esc_attr( $v ) ); }
 		// A custom range is never persisted (see requested_range()), but the form still carries the
 		// nonce so a submitted custom range arrives through the same verified path as every other
 		// reporting link rather than looking like an unverified request.
 		printf( '<input type="hidden" name="%s" value="%s">', esc_attr( self::PREFS_NONCE_NAME ), esc_attr( wp_create_nonce( self::PREFS_NONCE_ACTION ) ) );
-		printf(
-			'<label>%s <input type="date" name="from" value="%s"></label> <label>%s <input type="date" name="to" value="%s"></label> <button class="button %s">%s</button>',
-			esc_html__( 'From', 'tarkva-expiry-tracking-and-discount-engine' ), esc_attr( $r['from_in'] ), esc_html__( 'To', 'tarkva-expiry-tracking-and-discount-engine' ), esc_attr( $r['to_in'] ), 'custom' === $r['range'] ? 'button-primary' : '', esc_html__( 'Custom range', 'tarkva-expiry-tracking-and-discount-engine' )
-		);
-		echo '</form>';
+		self::custom_form_fields( $custom_from, $custom_to );
+		echo '</form></div>';
 		self::coverage_note( $r['from'] );
 
-		if ( ! $rows ) {
-			echo '<p>' . esc_html__( 'No expiry-tracked products yet.', 'tarkva-expiry-tracking-and-discount-engine' ) . '</p>';
-			return;
+		// Search (instant, in the browser), then the category / stock filter (reloads the table, so the
+		// Total row and both exports cover exactly the filtered products).
+		echo '<div class="wcde-toolbar">';
+		printf( '<input type="search" class="regular-text wcde-managed-search" data-target="wcde-rankings-table" placeholder="%s">', esc_attr__( 'Search by product name or ID…', 'tarkva-expiry-tracking-and-discount-engine' ) );
+		echo '<form method="get" action="' . esc_url( admin_url( 'edit.php' ) ) . '" class="wcde-range-form">';
+		echo '<input type="hidden" name="post_type" value="product"><input type="hidden" name="page" value="wcde"><input type="hidden" name="tab" value="dashboard"><input type="hidden" name="subtab" value="rankings">';
+		printf( '<input type="hidden" name="range" value="%s">', esc_attr( $r['range'] ) );
+		if ( 'custom' === $r['range'] ) {
+			printf( '<input type="hidden" name="from" value="%s"><input type="hidden" name="to" value="%s">', esc_attr( $r['from_in'] ), esc_attr( $r['to_in'] ) );
 		}
+		wp_dropdown_categories( array(
+			'taxonomy'        => 'product_cat',
+			'name'            => 'rank_cat',
+			'id'              => 'wcde-rank-cat',
+			'selected'        => $filters['cat'],
+			'show_option_all' => __( 'All categories', 'tarkva-expiry-tracking-and-discount-engine' ),
+			'hierarchical'    => true,
+			'orderby'         => 'name',
+			'value_field'     => 'term_id',
+		) );
+		echo '<select name="rank_stock" aria-label="' . esc_attr__( 'Stock status', 'tarkva-expiry-tracking-and-discount-engine' ) . '">';
+		foreach ( array( '' => __( 'Any stock status', 'tarkva-expiry-tracking-and-discount-engine' ), 'instock' => __( 'In stock', 'tarkva-expiry-tracking-and-discount-engine' ), 'outofstock' => __( 'Out of stock', 'tarkva-expiry-tracking-and-discount-engine' ) ) as $val => $lbl ) {
+			printf( '<option value="%s"%s>%s</option>', esc_attr( $val ), selected( $filters['stock'], $val, false ), esc_html( $lbl ) );
+		}
+		echo '</select>';
+		echo '<button class="button">' . esc_html__( 'Filter', 'tarkva-expiry-tracking-and-discount-engine' ) . '</button>';
+		if ( $filter_args ) {
+			printf( '<a class="button-link" href="%s">%s</a>', esc_url( add_query_arg( array( 'tab' => 'dashboard', 'subtab' => 'rankings', 'range' => $r['range'] ), $base_url ) ), esc_html__( 'Clear filters', 'tarkva-expiry-tracking-and-discount-engine' ) );
+		}
+		echo '</form></div>';
 
-		if ( count( $rows ) > 15 ) {
-			printf( '<p><input type="text" class="regular-text wcde-managed-search" data-target="wcde-rankings-table" placeholder="%s"></p>', esc_attr__( 'Search by product name or ID…', 'tarkva-expiry-tracking-and-discount-engine' ) );
+		if ( ! $rows ) {
+			echo '<p>' . ( $filter_args
+				? esc_html__( 'No products match these filters.', 'tarkva-expiry-tracking-and-discount-engine' )
+				: esc_html__( 'No expiry-tracked products yet.', 'tarkva-expiry-tracking-and-discount-engine' ) ) . '</p>';
+			return;
 		}
 		printf( '<div id="wcde-rankings-table" style="%s">', esc_attr( count( $rows ) > 15 ? 'max-height:480px;overflow-y:auto;display:block' : '' ) );
 		// position:sticky on each <th> (not the <thead>/<tr> -- unreliable cross-browser there),
@@ -919,8 +1048,9 @@ class WCDE_Reports_Basic {
 		wp_nonce_field( 'wcde_reports_export' );
 		echo '<input type="hidden" name="action" value="wcde_reports_export">';
 		printf( '<input type="hidden" name="from" value="%d"><input type="hidden" name="to" value="%d">', (int) $r['from'], (int) $r['to'] );
+		foreach ( $filter_args as $k => $v ) { printf( '<input type="hidden" name="%s" value="%s">', esc_attr( $k ), esc_attr( $v ) ); }
 		echo '<button class="button">' . esc_html__( 'Download CSV', 'tarkva-expiry-tracking-and-discount-engine' ) . '</button></form>';
-		echo '<span class="description" style="margin:0">' . esc_html__( 'Exports this table for the period above.', 'tarkva-expiry-tracking-and-discount-engine' ) . '</span>';
+		echo '<span class="description" style="margin:0">' . esc_html__( 'Exports this table for the period and filters above.', 'tarkva-expiry-tracking-and-discount-engine' ) . '</span>';
 		// EXTENSION POINT (Pro): renders its own "Download Excel" button here when licensed
 		// (WCDEA_Excel_Export) -- same split as the Overview tab's own history export buttons.
 		// Unlicensed sees a teaser button instead, since nothing would otherwise hook this action.
@@ -1037,7 +1167,7 @@ class WCDE_Reports_Basic {
 		$from = isset( $_POST['from'] ) ? intval( wp_unslash( $_POST['from'] ) ) : 0;
 		$to   = isset( $_POST['to'] ) ? intval( wp_unslash( $_POST['to'] ) ) : time();
 
-		$data = self::build_ranking_rows( $from, $to );
+		$data = self::build_ranking_rows( $from, $to, self::ranking_filters_from_request( 'post' ) );
 		$pro  = $data['pro'];
 		$columns = array_filter( $data['columns'], function ( $col ) use ( $pro ) {
 			return $pro || empty( $col['pro'] );
@@ -1105,25 +1235,24 @@ class WCDE_Reports_Basic {
 		$pro    = wcde_is_pro();
 		$premium = $pro ? apply_filters( 'wcde_reporting_premium_values', array(), $r['from'], $r['to'] ) : array();
 
-		echo '<h4 style="margin-top:0">' . esc_html__( 'Revenue &amp; comparison', 'tarkva-expiry-tracking-and-discount-engine' ) . '</h4>';
+		echo '<h3 class="wcde-subhead">' . esc_html__( 'Revenue &amp; comparison', 'tarkva-expiry-tracking-and-discount-engine' ) . '</h3>';
 
-		echo '<p>';
+		echo '<div class="wcde-toolbar"><div class="wcde-segments">';
 		foreach ( array( '7' => __( 'Last 7 days', 'tarkva-expiry-tracking-and-discount-engine' ), '30' => __( 'Last 30 days', 'tarkva-expiry-tracking-and-discount-engine' ), '90' => __( 'Last 90 days', 'tarkva-expiry-tracking-and-discount-engine' ), 'all' => __( 'All time', 'tarkva-expiry-tracking-and-discount-engine' ) ) as $val => $lbl ) {
 			$url = add_query_arg( array( 'tab' => 'dashboard', 'range' => $val ) + self::prefs_nonce_arg(), admin_url( 'edit.php?post_type=product&page=wcde' ) );
 			// $val is a foreach key -- PHP silently casts a numeric-string array key ('7','30','90')
 			// to an int, so it must be cast back to string before comparing against $r['range'],
 			// which is always a string. Comparing the raw int against the string here always fails.
-			printf( '<a href="%s" class="button %s" style="margin-right:6px">%s</a>', esc_url( $url ), (string) $val === $r['range'] ? 'button-primary' : '', esc_html( $lbl ) );
+			printf( '<a href="%s" class="%s">%s</a>', esc_url( $url ), esc_attr( 'wcde-segment' . ( (string) $val === $r['range'] ? ' is-active' : '' ) ), esc_html( $lbl ) );
 		}
-		echo '</p>';
-		echo '<form method="get" action="' . esc_url( admin_url( 'edit.php' ) ) . '" style="margin:0 0 12px">';
+		list( $custom_from, $custom_to ) = self::custom_range_values( $r );
+		self::custom_segment( add_query_arg( array( 'tab' => 'dashboard', 'range' => 'custom', 'from' => $custom_from, 'to' => $custom_to ) + self::prefs_nonce_arg(), admin_url( 'edit.php?post_type=product&page=wcde' ) ), $r );
+		echo '</div>';
+		self::custom_form_open( $r );
 		echo '<input type="hidden" name="post_type" value="product"><input type="hidden" name="page" value="wcde"><input type="hidden" name="tab" value="dashboard"><input type="hidden" name="range" value="custom">';
 		printf( '<input type="hidden" name="%s" value="%s">', esc_attr( self::PREFS_NONCE_NAME ), esc_attr( wp_create_nonce( self::PREFS_NONCE_ACTION ) ) );
-		printf(
-			'<label>%s <input type="date" name="from" value="%s"></label> <label>%s <input type="date" name="to" value="%s"></label> <button class="button %s">%s</button>',
-			esc_html__( 'From', 'tarkva-expiry-tracking-and-discount-engine' ), esc_attr( $r['from_in'] ), esc_html__( 'To', 'tarkva-expiry-tracking-and-discount-engine' ), esc_attr( $r['to_in'] ), 'custom' === $r['range'] ? 'button-primary' : '', esc_html__( 'Custom range', 'tarkva-expiry-tracking-and-discount-engine' )
-		);
-		echo '</form>';
+		self::custom_form_fields( $custom_from, $custom_to );
+		echo '</form></div>';
 		self::coverage_note( $r['from'] );
 
 		echo '<div style="display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap">';
@@ -1202,7 +1331,7 @@ class WCDE_Reports_Basic {
 		$i18n_hide_tiers = __( 'Hide discount-tier breakdown', 'tarkva-expiry-tracking-and-discount-engine' );
 		printf( '<p style="margin-top:20px"><button type="button" class="button" id="wcde-tier-toggle">%s</button></p>', esc_html__( 'Show discount-tier breakdown', 'tarkva-expiry-tracking-and-discount-engine' ) );
 		echo '<div id="wcde-tier-panel" style="display:none">';
-		echo '<h4 style="margin-top:0">' . esc_html__( 'Discount-tier hit distribution', 'tarkva-expiry-tracking-and-discount-engine' ) . '</h4>';
+		echo '<h3 class="wcde-subhead">' . esc_html__( 'Discount-tier hit distribution', 'tarkva-expiry-tracking-and-discount-engine' ) . '</h3>';
 		if ( $sum['tiers'] ) {
 			echo '<table class="wp-list-table widefat striped" style="max-width:480px"><thead><tr><th>' . esc_html__( 'Discount %', 'tarkva-expiry-tracking-and-discount-engine' ) . '</th><th>' . esc_html__( 'Order lines', 'tarkva-expiry-tracking-and-discount-engine' ) . '</th><th>' . esc_html__( 'Units', 'tarkva-expiry-tracking-and-discount-engine' ) . '</th></tr></thead><tbody>';
 			foreach ( $sum['tiers'] as $pct => $t ) {
