@@ -2,59 +2,72 @@
 Contributors: tarkva
 Tags: woocommerce, expiry date, discounts, clearance, inventory
 Requires at least: 6.5
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 1.9.2
+Stable tag: 1.9.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Track batch expiry dates in WooCommerce and automatically discount products as they approach their best-before or use-by date.
+Track expiry dates by batch in WooCommerce and discount products automatically as their best-before or use-by date comes closer.
 
 == Description ==
 
-Perishable and dated stock — food, supplements, cosmetics, anything with a best-before or use-by date — needs a different kind of pricing than the rest of your catalogue. Left alone, it either sits at full price until it's unsellable, or someone has to remember to mark it down manually, product by product, week after week.
+**Sell dated stock before it expires.** Enter the expiry date of each batch. The plugin lowers the price as the date comes closer and stops the sale when the batch has expired.
 
-**Expiry Tracking and Discount Engine** tracks expiry dates natively per product (or per variation), and automatically prices clearance discounts as each batch approaches its date — no spreadsheets, no manual sale-price editing, no forgotten stock.
+* **Automatic discounts** by days left, for example 10% at 30 days and 30% at 7 days
+* **Batches with their own dates and quantities**, for each product or variation
+* **Expired stock is never sold**
+* **An expiry notice** on the product page
+* **Free, with no limits** on products or discount steps
 
-**This is a WooCommerce extension.** WooCommerce must be installed and active; the plugin adds to your existing products rather than replacing any part of your store.
+For food, supplements, cosmetics and anything else with a date.
 
-= What it does (free) =
+[See the plugin on tarkva.com](https://tarkva.com/expiry-tracking-and-discount-engine-pro/)
 
-* **Native batch tracking** — record one or more expiry dates and quantities per product, right on the product edit screen. Works with simple and variable products.
-* **Best-before and use-by aware** — the two date types behave differently (best-before stays sellable a little past its date; use-by is pulled before it), each with its own configurable grace window.
-* **Automatic clearance pricing** — a configurable table of discount tiers ("7 days left → 65% off", "30 days left → 20% off", and so on) prices each product automatically as its date approaches.
-* **Runs on its own schedule** — an automatic sweep recalculates every tracked product's price for you; pick twice daily, daily, weekly, semi-monthly or monthly to match how fast your stock moves.
-* **Customers never buy expired stock** — expired-but-retained stock stays visible to you for reference, but is automatically hidden from customers and excluded from product feeds (Google Shopping, Facebook, etc.) once it's no longer sellable.
-* **A clear expiry notice on the product page** — a configurable message shown to shoppers, with labels, colors, and placement you control so it fits your store's voice and design.
-* **Your choice on manual sale prices** — protect a price you've set by hand entirely, let the engine always manage it, or only override it when the engine's own discount is deeper: you decide which.
-* **EU Omnibus-friendly pricing** — your product's regular price is never altered or reset when a discount tier applies, so the reference ("was") price shown to customers is always your genuine original price, not an inflated or escalating one.
-* **Unlimited tracked products and unlimited discount tiers** — no caps of any kind. Track your whole catalogue and build as many discount tiers per date type as your pricing strategy needs.
-* **Free Reporting dashboard** — sales, waste, and sell-through metrics with a toggleable trend chart, a full Rankings table comparing every tracked product side by side, and a scheduled email summary, all included at no cost.
-* **Backup and restore** — snapshot all your batch and expiry data at any time, and restore from any saved snapshot.
-* **WP-CLI support** for previewing, applying, and inspecting discounts from the command line.
+= How it works =
 
-= Why this is different =
+1. Set your discount steps once.
+2. Enter batch dates and quantities on the product's Inventory tab.
+3. Prices update by themselves, from twice a day to once a month.
 
-Most "sale" or "dynamic pricing" plugins schedule a fixed discount for a fixed period. This plugin instead reasons about *your actual expiry dates*: how close a batch is to its sellable deadline drives the price, automatically, continuously, without you touching it.
+= Prices under control =
 
-= Want more? =
+* **Best-before and use-by dates** each have their own rules and their own number of extra days
+* **Your own sale prices are safe.** Keep them, let the plugin manage them, or use the lower price
+* **The regular price never changes**, so customers always see the true earlier price
 
-The **Pro** add-on builds on the same engine for stores that want to go further:
+= What customers see =
 
-* Stock & velocity intelligence — slow-selling or overstocked batches discount earlier and harder; batches projected to sell out comfortably discount later or not at all, protecting margin
-* Cart price-split — only the at-risk quantity gets the discounted price; extra units in the same order are charged full price
-* Advanced notices — cart reminders, discounted-quantity display, custom CSS placement
-* Scheduled, automated backups
-* Bulk CSV import for batch and expiry data
-* Deeper reporting — revenue and profit-margin figures, plus one-click Excel exports
-* Instant price recompute plus automatic page-cache clearing (including Cloudflare)
-* Priority customer support and configuration assistance
+* A clear notice with your own words, colours and place on the page
+* No expired products in the shop or in product feeds, such as Google Shopping and Facebook
 
-Learn more at [tarkva.com](https://tarkva.com).
+= See what works =
 
-= Privacy and external services =
+* Sales, waste and sell-through, with a chart
+* A ranking of all tracked products
+* A summary by email
 
-This plugin does not send any data anywhere by default. See "External services" below for the one case where it does, and only when you explicitly opt into it.
+= Safe to use =
+
+* Save all batch data at any time, and restore it from any copy
+* WP-CLI commands to preview and apply discounts
+
+= PRO add-on =
+
+The free plugin works fully by itself. [PRO](https://tarkva.com/expiry-tracking-and-discount-engine-pro/) adds:
+
+* **Discounts by sales speed.** Slow batches get a larger discount, fast ones a smaller one or none
+* **Discount only for the units at risk.** More units in the same order cost the full price
+* **Instant price updates**, with page cache clearing (also Cloudflare)
+* **Profit and margin reports**, with Excel export
+* **CSV import** of batches and dates
+* **Automatic backups**
+* **Cart reminders** and more notice options
+* **Priority support**
+
+= Privacy =
+
+The plugin sends nothing unless you enter a PRO license key. See "External services" below.
 
 == Installation ==
 
@@ -110,6 +123,10 @@ Not at this time — this plugin is purpose-built for expiry-driven clearance. F
    date, at a glance: days remaining, sell-through ratio, and the live discounted price.
 
 == Changelog ==
+
+= 1.9.3 =
+* Fixed a notice in debug mode about translations that loaded too early.
+* Tested with WordPress 7.2 and WooCommerce 11.4.
 
 = 1.9.2 =
 
@@ -301,6 +318,9 @@ Not at this time — this plugin is purpose-built for expiry-driven clearance. F
 This plugin is free software, licensed under the GPLv2 (or later) — see LICENSE.txt in this plugin's own folder for the full license text, or https://www.gnu.org/licenses/old-licenses/gpl-2.0.html. In plain terms: you're free to use, study, modify, and redistribute this plugin, including copies you've modified yourself, for any purpose, commercial or otherwise. There is no warranty of any kind, including for any financial gain or loss resulting from the automatic pricing decisions this plugin makes on your store. As with any plugin that automatically modifies your store's data, keep your own regular backups before and during use — standard practice for any such plugin, not a sign that this one is unusually risky. This applies only to this free plugin — the separately-sold "Expiry Tracking and Discount Engine PRO" add-on is not distributed under the GPL and is not covered by this section; see its own LICENSE.txt for the terms that apply to it.
 
 == Upgrade Notice ==
+
+= 1.9.3 =
+Fixes a debug mode notice. Tested with WordPress 7.2.
 
 = 1.9.2 =
 New design for the settings screen, and a category and stock filter on Rankings.

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Tarkva - Expiry Tracking and Discount Engine
  * Description: Track batch/expiry dates natively and apply automatic clearance pricing as products approach their best-before or use-by date. Admin UI, front-end notices, and product-feed support.
- * Version: 1.9.2
+ * Version: 1.9.3
  * Author: Tarkva
  * Author URI: https://tarkva.com
  * Text Domain: tarkva-expiry-tracking-and-discount-engine
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 // Authoritative version string the Pro add-on checks against (see WCDEA_REQUIRES_WCDE_VERSION in
 // tarkva-expiry-tracking-and-discount-engine-pro.php). Keep this in sync with the Version: header above —
 // they're two separate strings WordPress has no way to keep matched for you.
-define( 'WCDE_VERSION', '1.9.2' );
+define( 'WCDE_VERSION', '1.9.3' );
 
 /**
  * Allowed HTML for a translated string that legitimately carries its own markup (an admin notice, a
@@ -148,11 +148,13 @@ add_action( 'before_woocommerce_init', function () {
 // Shared cron recurrences for both the automatic-reconcile schedule below and the Pro add-on's
 // report email cadence — registered once, here, rather than by whichever feature happens to need
 // them first. Guarded with isset() so an existing 'weekly' definition (WordPress/WooCommerce core
-// sometimes already provide one) is never clobbered.
+// sometimes already provide one) is never clobbered. The list can be asked for before 'init', when
+// translations must not load yet, so the names are translated only from 'init' on.
 add_filter( 'cron_schedules', function ( $schedules ) {
-	if ( ! isset( $schedules['weekly'] ) )      { $schedules['weekly']      = array( 'interval' => 7 * DAY_IN_SECONDS,  'display' => __( 'Weekly', 'tarkva-expiry-tracking-and-discount-engine' ) ); }
-	if ( ! isset( $schedules['semimonthly'] ) ) { $schedules['semimonthly'] = array( 'interval' => 15 * DAY_IN_SECONDS, 'display' => __( 'Semi-monthly (every 15 days)', 'tarkva-expiry-tracking-and-discount-engine' ) ); }
-	if ( ! isset( $schedules['monthly'] ) )     { $schedules['monthly']     = array( 'interval' => 30 * DAY_IN_SECONDS, 'display' => __( 'Monthly (every 30 days)', 'tarkva-expiry-tracking-and-discount-engine' ) ); }
+	$ready = did_action( 'init' ) > 0;
+	if ( ! isset( $schedules['weekly'] ) )      { $schedules['weekly']      = array( 'interval' => 7 * DAY_IN_SECONDS,  'display' => $ready ? __( 'Weekly', 'tarkva-expiry-tracking-and-discount-engine' ) : 'Weekly' ); }
+	if ( ! isset( $schedules['semimonthly'] ) ) { $schedules['semimonthly'] = array( 'interval' => 15 * DAY_IN_SECONDS, 'display' => $ready ? __( 'Semi-monthly (every 15 days)', 'tarkva-expiry-tracking-and-discount-engine' ) : 'Semi-monthly (every 15 days)' ); }
+	if ( ! isset( $schedules['monthly'] ) )     { $schedules['monthly']     = array( 'interval' => 30 * DAY_IN_SECONDS, 'display' => $ready ? __( 'Monthly (every 30 days)', 'tarkva-expiry-tracking-and-discount-engine' ) : 'Monthly (every 30 days)' ); }
 	return $schedules;
 } );
 
@@ -870,7 +872,11 @@ global $wcde_engine;
 $wcde_engine = new WCDE_Engine();
 new WCDE_Automation( $wcde_engine ); // cron + stock hooks (needed in all contexts, incl. checkout)
 new WCDE_Sales_Log(); // unconditional discount tagging, so Pro Reports has history from day one
-if ( ! is_admin() ) { $GLOBALS['wcde_frontend'] = new WCDE_Frontend( $wcde_engine ); } // global: reused by the Pro add-on
+// On 'init', not at load: the settings hold translated default texts. Global: reused by the Pro add-on.
+add_action( 'init', function () {
+	if ( is_admin() ) { return; }
+	$GLOBALS['wcde_frontend'] = new WCDE_Frontend( $GLOBALS['wcde_engine'] );
+}, 0 );
 
 add_action( 'admin_init', array( 'WCDE_Engine', 'backfill_managed_prices' ) );
 
